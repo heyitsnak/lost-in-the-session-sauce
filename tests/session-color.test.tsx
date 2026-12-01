@@ -1,0 +1,264 @@
+import type { On } from 'claude-code'
+import { expect, mock, test } from 'claude-code/testing'
+
+import { eggFor } from '../hooks/pet/species'
+
+const PLUGIN = 'session-color'
+const TOOL = 'mcp__session-color__set_project_color'
+const GREEN = '#78B159' // the palette's first color: a new project's
+
+// The world beneath the mod: a session in C:\GitHub\harbor, a store holding
+// `entries`, and an app that records every theme set, and 'clear' for a clear.
+function harbor(on: On, cwd = 'C:\\GitHub\\harbor\\src', entries: Record<string, unknown> = {}, env: Record<string, string> = {}) {
+  const themes: unknown[] = []
+  mock.store(on, entries)
+  mock.env(on, env)
+  mock.clock(on, { now: Date.UTC(2026, 10, 24, 18, 0, 0) })
+  on('fs.read', () => ({ value: '{ "name": "session-color", "version": "9.9.9" }' }) as any)
+  on('session.cwd', () => ({ value: cwd }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('tool.register', () => ({ value: { name: TOOL } }) as any)
+  on('command.register', (_, e) => ({ value: { command: e.name } }) as any)
+  on('theme.set', (_, e) => {
+    themes.push(e)
+    return { value: { isDrawn: true, requestId: 'theme' } }
+  })
+  on('theme.clear', () => {
+    themes.push('clear')
+    return { value: { isDrawn: false, reason: 'cleared' } }
+  })
+  on('tool.call', () => ({ result: {} }) as any)
+  return themes
+}
+
+// What a slash command printed.
+async function run($: any, command: string, args = '') {
+  const ran = await $.command.run({ command, args })
+  return String(ran?.text)
+}
+
+test('a project session sets its look in its color, with no backdrop', async ($, on) => {
+  const themes = harbor(on)
+
+  await $.session.start({ cwd: 'C:\\GitHub\\harbor', surface: 'desktop', isInteractive: true })
+  expect(themes).toHaveLength(1)
+  const look = themes[0] as any
+  expect(look.backdrop).toBeUndefined()
+  // Tool cards, message tint and a right-edge strip in the project color, and its own sound.
+  expect(look.style.ToolUse.borderColor).toBe(`${GREEN}80`)
+  expect(look.style.UserMessage.shadow).toEqual({ x: 4, y: 0, blur: 0, color: GREEN })
+  expect(look.colors.label).toBe('HARBOR')
+  expect(look.colors.inputs.dark['bg-user-message']).toBeDefined()
+  expect(look.sound.cues.done.layers[0].notes).toHaveLength(3)
+})
+
+test('the tool sets a color and the look again in it, and refuses a color that is not one', async ($, on) => {
+  const themes = harbor(on)
+  await $.session.start({ cwd: 'C:\\GitHub\\harbor', surface: 'desktop', isInteractive: true })
+
+  await $.tool.call({ tool: TOOL, color: '#F4900C' } as any)
+  expect((themes.at(-1) as any).style.ToolUse.borderColor).toBe('#F4900C80')
+
+  const refused: any = await $.tool.call({ tool: TOOL, color: 'plaid' } as any)
+  expect(JSON.stringify(refused)).toContain('is not a #RRGGBB color')
+  expect(themes).toHaveLength(2)
+})
+
+test('the band names the project on every surface', async ($, on) => {
+  harbor(on)
+
+  for (const surface of ['terminal', 'desktop'] as const) {
+    const ui = await $.ui.mount({ plugin: PLUGIN, surface, component: 'AbovePrompt', props: { hasSurvey: false } } as any)
+    const svg = await ui.find({ type: 'Svg' })
+    const text = await ui.find({ type: 'Text', text: /HARBOR/ })
+    expect(surface === 'terminal' ? text?.text : String(svg?.props.alt)).toContain('HARBOR')
+    await ui.unmount()
+  }
+})
+
+test('/next-color takes the next free color in line, then shares when none is free', async ($, on) => {
+  harbor(on, 'C:\\GitHub\\harbor', { colors: { harbor: '#78B159', dock: '#F4900C' } })
+  await $.session.start({ cwd: 'C:\\GitHub\\harbor', surface: 'desktop', isInteractive: true })
+
+  // green -> orange is dock's, so blue.
+  expect(await run($, 'next-color')).toContain('🔵 blue #55ACEE')
+  expect(await run($, 'project-color')).toContain('harbor: 🔵 blue #55ACEE')
+})
+
+const FIRST_20 = ['#78B159', '#F4900C', '#55ACEE', '#AA8ED6', '#FDCB58', '#DD2E44', '#C1694F', '#E6E7E8', '#2DD4BF', '#F472B6',
+  '#A8A33B', '#8C9EFF', '#FF6B6B', '#FDBA74', '#FEF08A', '#A3E635', '#3B82F6', '#E879F9', '#D2B48C', '#94A3B8']
+const NEXT_10 = ['#06B6D4', '#8B5CF6', '#86EFAC', '#EA580C', '#FACC15', '#FDA4AF', '#DB2777', '#22C55E', '#B7791F', '#A5F3FC']
+const held = (palette: string[]) => Object.fromEntries(palette.map((c, i) => [i === 0 ? 'harbor' : `p${i}`, c]))
+
+test('/next-color walks on past the first twenty to the new colors', async ($, on) => {
+  harbor(on, 'C:\\GitHub\\harbor', { colors: held(FIRST_20) })
+  await $.session.start({ cwd: 'C:\\GitHub\\harbor', surface: 'desktop', isInteractive: true })
+
+  const said = await run($, 'next-color')
+  expect(said).toContain('🟢 green #78B159 → 💙 cyan #06B6D4')
+  expect(said).not.toContain('shares')
+})
+
+test('/next-color with the palette used up takes the next one and says who shares it', async ($, on) => {
+  harbor(on, 'C:\\GitHub\\harbor', { colors: held([...FIRST_20, ...NEXT_10]) })
+  await $.session.start({ cwd: 'C:\\GitHub\\harbor', surface: 'desktop', isInteractive: true })
+
+  const said = await run($, 'next-color')
+  expect(said).toContain('🟠 orange')
+  expect(said).toContain('shares with p1')
+})
+
+test('a new project takes the first new color once the first twenty are held', async ($, on) => {
+  harbor(on, 'C:\\GitHub\\quay', { colors: held(FIRST_20) })
+  await $.session.start({ cwd: 'C:\\GitHub\\quay', surface: 'desktop', isInteractive: true })
+
+  expect(await run($, 'session-color')).toContain('Color:   💙 cyan #06B6D4')
+})
+
+test('/project-color sets a color by name and refuses one it does not know', async ($, on) => {
+  harbor(on, 'C:\\GitHub\\harbor', { colors: { harbor: '#78B159' } })
+  await $.session.start({ cwd: 'C:\\GitHub\\harbor', surface: 'desktop', isInteractive: true })
+
+  expect(await run($, 'project-color', 'teal')).toContain('→ 🩵 teal #2DD4BF')
+  expect(await run($, 'project-color', 'plaid')).toContain('is not a palette name')
+  expect(await run($, 'session-color')).toContain('Color:   🩵 teal #2DD4BF')
+})
+
+test('outside a project: no color to change, and the look is gray', async ($, on) => {
+  const themes = harbor(on, 'C:\\Users\\someone\\scratch')
+  await $.session.start({ cwd: 'C:\\Users\\someone\\scratch', surface: 'desktop', isInteractive: true })
+
+  expect(await run($, 'next-color')).toContain('not in a project')
+  expect((themes.at(-1) as any).colors.label).toBe('NO PROJECT')
+})
+
+test('/refresh-color sets the look again and says which code runs and whether the folder is watched', async ($, on) => {
+  const themes = harbor(on, 'C:\\GitHub\\harbor')
+  await $.session.start({ cwd: 'C:\\GitHub\\harbor', surface: 'desktop', isInteractive: true })
+  expect(themes).toHaveLength(1)
+
+  const said = await run($, 'refresh-color')
+  expect(themes).toHaveLength(2) // the same look, set again
+  expect(said).toContain('Look set again')
+  expect(said).toContain('this session runs 9.9.9')
+  expect(said).toContain('not watched')
+})
+
+test('/refresh-color in a watched session says a save reloads by itself', async ($, on) => {
+  harbor(on, 'C:\\GitHub\\harbor', {}, { CLAUDE_CODE_PLUGIN_DIR_WATCH: '1' })
+  await $.session.start({ cwd: 'C:\\GitHub\\harbor', surface: 'desktop', isInteractive: true })
+
+  expect(await run($, 'refresh-color')).toContain('The mod folder is watched')
+})
+
+test("the rail runs down Claude's replies and tool rows, never your messages", async ($, on) => {
+  harbor(on)
+  on('ui.render', ($, e) => {
+    const { Text } = $.ui.resolve(e) as any
+    return <Text>row</Text>
+  })
+
+  // ToolGroup is railed too, but can't be mounted without the engine's own tool calls.
+  for (const component of ['AssistantMessage', 'ToolUse', 'ToolResult', 'CommandOutput'] as const) {
+    const ui = await $.ui.mount({ plugin: PLUGIN, surface: 'desktop', component, props: {} } as any)
+    const kids = (await ui.find({ type: 'Box' }))?.children as any[]
+    expect(kids?.[0]?.props?.backgroundColor, component).toBe(GREEN)
+    await ui.unmount()
+  }
+
+  const mine = await $.ui.mount({ plugin: PLUGIN, surface: 'desktop', component: 'UserMessage', props: {} } as any)
+  expect(await mine.find({ type: 'Box' })).toBeUndefined()
+  expect((await mine.find({ type: 'Text' }))?.text).toBe('row')
+  await mine.unmount()
+})
+
+test('the egg beside the prompt sits below where the pane has room, else floats above the band', async ($, on) => {
+  harbor(on)
+  const mount = (props: object) =>
+    $.ui.mount({ plugin: PLUGIN, surface: 'desktop', component: 'BesidePrompt', props: { floatRows: 14, isWorking: false, ...props } } as any)
+  // The engine wraps each cell in Boxes of its own, with no props: skip those.
+  const boxes = async (ui: any) => ((await ui.findAll({ type: 'Box' })) as any[]).filter(b => Object.keys(b.props ?? {}).length)
+
+  // A wide pane: the sprite in the row under the prompt, nothing floating.
+  const wide = await mount({ maxColumns: 56, floatColumns: 106 })
+  // Only the bubble floats, above the band.
+  expect((await boxes(wide)).map(b => b.props.anchor)).toEqual(['above'])
+  expect((await wide.find({ type: 'Client' }))?.props).toMatchObject({ module: 'hooks/pet/sprite.tsx', width: 10, height: 6 })
+  const rows = (await wide.findAll({ type: 'Text', in: 'critter' })) as any[]
+  expect(rows).toHaveLength(6)
+  expect(rows[1]?.text).toContain(',--.')
+  expect(rows[1]?.props?.color).toBe(GREEN)
+  await wide.unmount()
+
+  // A narrow split pane: no room in the row, so a zero-width cell floats the egg above.
+  const narrow = await mount({ maxColumns: 0, floatColumns: 106 })
+  const [cell, float] = await boxes(narrow)
+  expect(cell?.props?.width).toBe(0)
+  expect(float?.props).toMatchObject({ position: 'absolute', anchor: 'above', right: 0 })
+  expect(await narrow.find({ type: 'Client' })).toBeDefined()
+  await narrow.unmount()
+
+  // No room either way: nothing of the mod's.
+  const none = await mount({ maxColumns: 0, floatColumns: 4 })
+  expect(await boxes(none)).toHaveLength(0)
+  await none.unmount()
+})
+
+test("each project's egg keeps one set of markings, and projects differ", async () => {
+  expect(eggFor('HARBOR')).toEqual(eggFor('HARBOR'))
+  for (const name of ['HARBOR', 'LIGHTHOUSE', 'QUAYSIDE']) {
+    const egg = eggFor(name)
+    expect(egg).toHaveLength(5)
+    expect(egg.every(row => row.length === 10)).toBe(true)
+    expect(egg[0]).toBe('   ,--.   ')
+  }
+  const looks = new Set(['HARBOR', 'LIGHTHOUSE', 'QUAYSIDE', 'NIMBUS', 'ATLAS'].map(n => eggFor(n).join('\n')))
+  expect(looks.size).toBe(5)
+})
+
+test('/look off clears the look; /look on sets it again', async ($, on) => {
+  const themes = harbor(on, 'C:\\GitHub\\harbor')
+  await $.session.start({ cwd: 'C:\\GitHub\\harbor', surface: 'desktop', isInteractive: true })
+
+  expect(await run($, 'look', 'off')).toContain('harbor: look off')
+  expect(themes.at(-1)).toBe('clear')
+  expect(await run($, 'session-color')).toContain('Look:    off')
+
+  await run($, 'look', 'on')
+  expect((themes.at(-1) as any).style).toBeDefined()
+})
+
+test('a session with the look off at start clears nothing', async ($, on) => {
+  const themes = harbor(on, 'C:\\GitHub\\harbor', { looksOff: { harbor: 'off' } })
+  await $.session.start({ cwd: 'C:\\GitHub\\harbor', surface: 'desktop', isInteractive: true })
+
+  expect(themes).toEqual([]) // another mod's theme stands
+})
+
+test('a new color sets the look again in it, and each project has its own chord', async ($, on) => {
+  const themes = harbor(on, 'C:\\GitHub\\harbor', { colors: { harbor: '#78B159' } })
+  await $.session.start({ cwd: 'C:\\GitHub\\harbor', surface: 'desktop', isInteractive: true })
+  const green = (themes.at(-1) as any).sound.cues.done.layers[0].notes
+
+  await run($, 'project-color', 'orange')
+  const look = themes.at(-1) as any
+  expect(look.style.ToolUse.borderColor).toBe('#F4900C80')
+  expect(look.sound.cues.done.layers[0].notes).not.toEqual(green)
+})
+
+test('a build that refuses the look still starts the session', async ($, on) => {
+  mock.store(on, {})
+  mock.env(on, {})
+  mock.clock(on, { now: Date.UTC(2026, 10, 24, 18, 0, 0) })
+  on('fs.read', () => ({ value: '{ "version": "9.9.9" }' }) as any)
+  on('session.cwd', () => ({ value: 'C:\\GitHub\\harbor' }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('tool.register', () => ({ value: { name: TOOL } }) as any)
+  on('command.register', (_, e) => ({ value: { command: e.name } }) as any)
+  on('theme.set', () => {
+    throw new Error('style is not a theme attribute this build knows')
+  })
+
+  await $.session.start({ cwd: 'C:\\GitHub\\harbor', surface: 'desktop', isInteractive: true })
+  expect(await run($, 'session-color')).toContain('Look:    on')
+})

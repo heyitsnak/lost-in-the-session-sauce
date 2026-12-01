@@ -1,0 +1,144 @@
+# session-color
+
+A Claude Code mod that gives every project its own color and its own ASCII critter, so sessions are easy to tell apart at a glance, most of all in split view.
+
+- A **band** above the prompt in the project's color, with a context meter.
+- A **look**: your messages tinted, tool rows carded, a rail down Claude's replies.
+- A **critter** beside the message box. It starts as an egg, hatches when you triple-click it, and is yours for that project: it blinks, glances around, watches Claude work, likes being petted, talks, and laughs at your typos.
+
+```
+   .---------------------------.
+   | *glub* don't make it weird. |
+   '-------------------------  --'
+                              \|
+     >o<        ,--.
+    (u u)      / .  \
+    /|||\     | .    |
+   / ||| \    |    . |
+               \____/
+```
+
+## Install
+
+At the prompt of a terminal session:
+
+```
+/plugin install session-color --marketplace heyitsnak/session-color
+```
+
+Answer `y` to add the marketplace, pick a scope, then restart Claude so every session picks it up. From a shell it is `claude plugin install session-color --marketplace heyitsnak/session-color`.
+
+## What it needs
+
+- **Claude Code 2.1.331 or newer** for the critter. On an older build the band, the rail and the look still work, and the mod says so once.
+- **The desktop app or the terminal.** The critter is not drawn in VS Code or on mobile.
+- Built and looked at on Windows. Nothing in it is Windows-only, but it has not been run on macOS or Linux.
+
+## Projects and colors
+
+A project is the git repository a session runs in, named by its folder: `~/src/atlas/packages/api` is `atlas`, and a worktree counts as its repository. A folder right after `GitHub` or `dev` is a project even without a repository (`~/dev/atlas/...`). Any other session is gray and its band says **NO PROJECT**.
+
+The first time a project opens it takes the next palette color no other project uses, so every project looks different. There are thirty colors; after that they repeat. Colors are saved in the mod's own storage on your machine.
+
+## The critter
+
+**Hatching.** Each project's egg has its own markings. Click it three times within 1.2 seconds: it cracks, cracks more, the lid lifts, eyes peek out, and the critter stands there. `/critter hatch` does the same without clicking.
+
+**No two alike.** There are twelve species, six kinds of eyes, eight hats and nine personalities. On one machine every species is used before one repeats, and a repeat must differ in eyes, hat and personality from every critter of that species already there. Each machine shuffles its own order at its first hatch, so two people get different lists.
+
+**What it does**
+
+- Blinks, and every 4 to 10 seconds does a small action: a glance up, down, left or right, a head turn, a head bob, or a little jump.
+- While Claude works it turns its head toward the transcript, looks between it and up, and nods along.
+- With the window out of focus for five seconds it sleeps, and wakes when the window is back.
+- Now and then it makes its species' sound in a small bubble: `*glub*`, `*quack*`, `*ribbit*`.
+- Pet it with a click, or by rubbing the pointer back and forth over it: happy eyes, hearts, a jump, and a line of its own.
+- It says a line of its personality's when it hatches and at about one prompt in four. Personalities run from an endlessly positive yes-critter to a witheringly snarky one.
+- It laughs at typos in your prompts.
+
+**Where it stands.** Right of the message box where the pane has room. In a narrow split pane it floats onto the band's right end, or shrinks to a one-line face there if you prefer: `/critter narrow face`.
+
+**Hats.** `/critter hat <name>`: hardhat, crown, tophat, bow, beanie, flower, party, or none.
+
+### What it remembers, and what leaves your machine
+
+The critter keeps a small notebook per project in the mod's storage **on your machine**: up to 24 short quotes cut from your prompts, the last 10 typos it laughed at, words your project keeps using, and a few counts. It never keeps Claude's replies, tool output or whole prompts. An egg hears nothing.
+
+The notebook **dissolves by itself**: a quote or a typo is gone a week after it was kept, and a word a month after it was last typed. `/critter memory` shows everything in it, and `/critter forget` empties it at once.
+
+Typos are found on your machine, with a word list and no model call: a word nobody knows that is one slip away from a common English word.
+
+**Nothing is sent to a model unless you opt in.** By default the laughs and the quotes it says back are canned lines. `/critter haiku on` lets Claude Haiku write each one in character, which costs one small call on your account each time and sends the typo or the short quote. It also lets Haiku answer that a word is no typo, and the critter then learns it. `/critter haiku off` stops it.
+
+## Commands
+
+They run with no Claude turn, even mid-turn. Their answer is for you alone; Claude never reads it.
+
+| Command | What it does |
+| --- | --- |
+| `/critter` | This project's critter: who it is and what it remembers |
+| `/critter hatch` | Hatches the egg without clicking |
+| `/critter hat <name>` | Changes its hat |
+| `/critter narrow float` / `face` | What critters do in a pane with no room: float whole (default) or shrink to a face |
+| `/critter haiku on` / `off` | Lets Haiku write the typo laughs and quotes, or stops it (off by default) |
+| `/critter memory` / `forget` | Shows its notebook, or empties it |
+| `/critter list` | Every critter on this machine |
+| `/critter reset` | Puts the egg back. The critter is forgotten, and the next hatch can be a different one |
+| `/look` / `/look on` / `/look off` | This project's look: message tint, tool cards and its chord |
+| `/next-color` | Moves this project to the next free palette color |
+| `/project-color [name\|#RRGGBB\|none]` | Shows the palette, or sets or forgets this project's color |
+| `/session-color` | What this session shows, and these commands |
+| `/refresh-color` | Sets the look again and says which version is running |
+
+You can also ask Claude: "make this project teal", or "set harbor to #F4900C and nimbus to #55ACEE". It uses the mod's `set_project_color` tool.
+
+## Limits
+
+- **One theme per session.** The look is the session's theme, so it replaces another mod's theme, and another mod's replaces it. `/look off` for a project that should keep another look.
+- **Only one copy of the mod may load.** If an older copy is turned on elsewhere (an organization library, say), turn it off.
+- **Another open session of the same project** shows a hatch or a new hat at its next redraw, not at once.
+- **Two sessions saving at the same instant** can overwrite each other's notebook entry. It is rare, and costs one quote or one count.
+- **The typo finder is small on purpose.** It misses typos two slips away and words under five letters, and now and then it laughs at a real word it does not know. A word you type twice becomes the project's own and is left alone.
+- WSL sessions have their own `~/.claude`, so they need the mod installed inside WSL and keep their own colors and critters.
+
+## For developers
+
+```
+session-color/
+├── .claude-plugin/
+│   ├── plugin.json          manifest
+│   └── marketplace.json     makes this repository installable
+├── hooks/
+│   ├── register.tsx         wiring only: which part runs on which event
+│   ├── project.ts           which project a session is in, its color, the palette
+│   ├── band.tsx  rail.tsx   the band with its context meter; the rail
+│   ├── look.ts  paint.ts    the session's theme; color math
+│   ├── beside.tsx           places the critter and its bubble; saves a hatch; picks the words
+│   ├── commands.ts tool.ts  the slash commands; set_project_color
+│   └── pet/
+│       ├── species.ts       bodies, eyes, hats, eggs, frames
+│       ├── seed.ts          who hatches what: the no-twins rules and the machine's salt
+│       ├── sprite.tsx       draws the critter; clicks, petting and its actions
+│       ├── bubble.tsx       the speech bubble and idle sounds
+│       ├── voice.ts         lines and sounds by personality and species
+│       ├── memory.ts        the notebook that dissolves
+│       ├── typos.ts         the typo finder
+│       └── words.ts         the word list (SCOWL)
+└── tests/                   run with `claude plugin test .`
+```
+
+Run it from a local folder with `enable-global.ps1` (PowerShell 7), which adds the folder to `CLAUDE_CODE_PLUGIN_DIRS` and sets `CLAUDE_CODE_PLUGIN_DIR_WATCH=1` in `~/.claude/settings.json`, so a saved edit reloads the mod in sessions started after that. Check a change with `claude plugin validate .` and `claude plugin test .`, using the Claude Code your app runs. The tests check the wiring, never the paint: look at a real session before calling a visual change done.
+
+Things the app does that the code works around:
+
+- The desktop draws the band inside a gray rounded card of its own, which no hook can restyle. `band.tsx` covers it with a fill placed on the card's edges.
+- Wrapping the desktop's user-message row in boxes of your own moves and narrows the bubble. The rail never touches your messages.
+- The cell beside the prompt is not redrawn when Claude starts or stops working, so the mod redraws it at each turn's start and end.
+- A hot reload keeps a sprite's state but drops its timers, so the sprite restarts them when a new copy of its module first sees it.
+- A row of only spaces gets no height, and neither does a box a quarter row high. Rows sit in one-row boxes, and a bob or jump is a fractional offset.
+
+## License and credit
+
+MIT, copyright (c) 2026 SluiceSpark LLC: use it, change it and share it, with that notice kept. See `LICENSE`. Made by [heyitsnak](https://github.com/heyitsnak).
+
+`hooks/pet/words.ts` is about 39,000 common English words from [SCOWL](https://github.com/en-wl/wordlist) (sizes 10, 20 and 35), Copyright 2000-2018 by Kevin Atkinson, whose license allows copying and redistribution with its notice kept. That notice is in `THIRD-PARTY-NOTICES.md`.

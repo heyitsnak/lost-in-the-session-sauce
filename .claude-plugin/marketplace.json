@@ -1,0 +1,5 @@
+{
+  "name": "session-color",
+  "owner": { "name": "SluiceSpark LLC" },
+  "plugins": [{ "name": "session-color", "source": "./" }]
+}

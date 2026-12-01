@@ -1,0 +1,62 @@
+import type { Register } from 'claude-code'
+
+import { band } from './band'
+import { beside, checkSupport, heardPrompt } from './beside'
+import { commands, commandsLeft, noteLoad, offerCommands } from './commands'
+import { showLook } from './look'
+import { claim } from './project'
+import { rail } from './rail'
+import { offerTool, tool } from './tool'
+
+// session-color: one color per project on every session. Each part is its own
+// file; this one only wires them together.
+//
+//   project.ts     which project a session is in, its color, the palette
+//   paint.ts       color math the band and the look share
+//   band.tsx       the band above the prompt, with the context meter
+//   rail.tsx       the rail down Claude's replies and tool rows
+//   look.ts        the session's theme: message tint, tool cards, the project's chord
+//   commands.ts    /look, /next-color, /project-color, /session-color, /refresh-color
+//   tool.ts        set_project_color, how Claude changes a project's color
+
+export const register: Register = on => {
+  let hasTool = false
+
+  // Runs at a session's start, and again after each reload of this code.
+  on('session.start', async ($, e, next) => {
+    await noteLoad($).catch(() => undefined)
+    await claim($).catch(() => undefined)
+    await showLook($).catch(() => undefined)
+    await checkSupport($).catch(() => undefined)
+    $.ui.invalidate('ui.render') // a reload redraws the band with the new code
+    await offerCommands($, false).catch(() => undefined)
+    // Last: on desktop the register can fail at start; prompt.submit retries.
+    hasTool = await offerTool($)
+    return next(e)
+  })
+
+  // A session can move folders mid-way: claim the new project's color, show
+  // its look, and offer what the start could not register.
+  on('prompt.submit', async ($, e, next) => {
+    await claim($).catch(() => undefined)
+    await showLook($).catch(() => undefined)
+    await heardPrompt($, e.text).catch(() => undefined)
+    if (commandsLeft()) {
+      await offerCommands($, true).catch(() => undefined)
+    }
+    if (!hasTool) {
+      hasTool = await offerTool($)
+    }
+    return next(e)
+  }).catch(($, e, next) => next(e)) // a failed save never holds up the prompt
+
+  band(on)
+  try {
+    beside(on)
+  } catch {
+    // A build that does not know the critter's spot keeps the band, the rail and the look.
+  }
+  rail(on)
+  commands(on)
+  tool(on)
+}
