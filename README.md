@@ -34,6 +34,14 @@ Answer `y` to add the marketplace, pick a scope, then restart Claude so every se
 
 A project is the git repository a session runs in, named by its folder: `~/src/atlas/packages/api` is `atlas`, and a worktree counts as its repository. A folder right after `GitHub` or `dev` is a project even without a repository (`~/dev/atlas/...`). Any other session is gray and its band says **NO PROJECT**.
 
+![Another project in violet: its band, and its critter, a beaver with a flower, looking over at Claude's work](assets/project-purple.png)
+
+The same mod in another project: a violet band and that project's own critter, glancing over at the work.
+
+<img src="assets/message-purple.png" alt="Your message in a violet project: tinted violet, with a violet strip down its right edge" height="110"> <img src="assets/message-green.png" alt="Your message in a mint project: tinted green, with a green strip down its right edge" height="110">
+
+Your own messages take the project's color too.
+
 The first time a project opens it takes the next palette color no other project uses, so every project looks different. There are thirty colors; after that they repeat. Colors are saved in the mod's own storage on your machine.
 
 ## The critter
