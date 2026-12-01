@@ -143,6 +143,6 @@ Things the app does that the code works around:
 
 ## License and credit
 
-MIT, copyright (c) 2026 SluiceSpark LLC: use it, change it and share it, with that notice kept. See `LICENSE`. Made by [heyitsnak](https://github.com/heyitsnak).
+MIT, copyright (c) 2026 [heyitsnak](https://github.com/heyitsnak): use it, change it and share it, with that notice kept. See `LICENSE`.
 
 `hooks/pet/words.ts` is about 39,000 common English words from [SCOWL](https://github.com/en-wl/wordlist) (sizes 10, 20 and 35), Copyright 2000-2018 by Kevin Atkinson, whose license allows copying and redistribution with its notice kept. That notice is in `THIRD-PARTY-NOTICES.md`.
