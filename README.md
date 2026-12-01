@@ -10,6 +10,10 @@ A Claude Code mod that gives every project its own color and its own ASCII critt
 
 A real session, just after a pet: the band and context meter in the project's color, and the project's critter (an octopus in a bow) saying its piece.
 
+![A session outside any project: a gray band, and a cat in a crown that has just hatched, announcing itself in a speech bubble](assets/hatched.png)
+
+Another, just hatched. Sessions outside any project share a gray band and one critter of their own.
+
 ## Install
 
 At the prompt of a terminal session:
