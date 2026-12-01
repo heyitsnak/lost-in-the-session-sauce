@@ -96,6 +96,42 @@ They run with no Claude turn, even mid-turn. Their answer is for you alone; Clau
 
 You can also ask Claude: "make this project teal", or "set harbor to #F4900C and nimbus to #55ACEE". It uses the mod's `set_project_color` tool.
 
+## What it runs and sends
+
+session-color is a mod: TypeScript that Claude Code loads and runs inside itself. In short, it draws, it keeps a little state on your machine, and with your opt-in it makes one small Haiku call.
+
+**It runs no commands and no other tools.** It starts no shell, program or script, calls no agent and no other tool, and makes no network request of its own. Its one way out is the opt-in Haiku call below.
+
+**What it reads:** the session's folder and git repository (to name the project), how full the context is (for the band's meter), Claude Code's version (to know whether the critter can be drawn), the prompts you submit (see the notebook above), its own `.claude-plugin/plugin.json` (so `/refresh-color` can say which version is on disk), and one environment variable, `CLAUDE_CODE_PLUGIN_DIR_WATCH`, only so `/refresh-color` can say whether a saved edit reloads it. It reads no keys, tokens or other settings.
+
+**What it writes:** its own storage on your machine (project colors, critters, the notebook, your `/look`, `/critter haiku` and `/critter narrow` choices) and the session's theme.
+
+**What it sends, and where:** nothing, unless you run `/critter haiku on`. Then each laugh or quote is one call to Claude Haiku through Claude Code, on your account. That call holds:
+
+- A system prompt with the critter's name, species and personality, asking for one in-character line of at most 60 characters.
+- For a laugh: the typo and the word it probably meant, and a request to answer `NO` if it is not really a typo.
+- For a quote: one short quote from an earlier prompt, already in the notebook.
+
+Nothing else from your prompts, Claude's replies, tool output or files is sent. The mod never submits a prompt to your session.
+
+**Its tool.** It adds one tool, `set_project_color`, which Claude calls when you ask for a project's color ("make this project teal"). It only changes saved project colors and the session's look.
+
+**Its hooks, and what each does or changes:**
+
+| Hook | What it does | What it changes |
+| --- | --- | --- |
+| `session.start` | Picks the project's color, sets the look, adds the commands and the tool | The session's theme |
+| `prompt.submit` | Same as above if the session moved folders. Reads the prompt text for typos and short quotes (see the notebook above) | Nothing in the prompt: it goes through as typed, and a failure never holds it up |
+| `ui.render` `AbovePrompt` | Draws the band and context meter | The space above the prompt |
+| `ui.render` `BesidePrompt` | Draws the critter and its bubble | The space beside the message box |
+| `ui.render` `AssistantMessage`, `ToolUse`, `ToolGroup`, `ToolResult`, `CommandOutput` | Adds the colored rail | How those rows look, never their content |
+| `ui.message` | Hears a click on the critter: a hatch or a pet | The critter's saved state |
+| `turn.start`, `turn.complete`, `session.measure` | Redraws the critter and the meter | Nothing |
+| `command.run` | Runs its own slash commands (see Commands) | Its own storage and the theme |
+| `tool.call` `set_project_color` | Runs its own tool | Saved project colors |
+
+It needs no other plugin.
+
 ## Limits
 
 - **One theme per session.** The look is the session's theme, so it replaces another mod's theme, and another mod's replaces it. `/look off` for a project that should keep another look.
