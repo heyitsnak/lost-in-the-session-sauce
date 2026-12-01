@@ -6,17 +6,9 @@ A Claude Code mod that gives every project its own color and its own ASCII critt
 - A **look**: your messages tinted, tool rows carded, a rail down Claude's replies.
 - A **critter** beside the message box. It starts as an egg, hatches when you triple-click it, and is yours for that project: it blinks, glances around, watches Claude work, likes being petted, talks, and laughs at your typos.
 
-```
-   .---------------------------.
-   | *glub* don't make it weird. |
-   '-------------------------  --'
-                              \|
-     >o<        ,--.
-    (u u)      / .  \
-    /|||\     | .    |
-   / ||| \    |    . |
-               \____/
-```
+![A project's band above the prompt, and its critter beside the message box, just petted: happy eyes, hearts and a speech bubble](assets/critter.png)
+
+A real session, just after a pet: the band and context meter in the project's color, and the project's critter (an octopus in a bow) saying its piece.
 
 ## Install
 
