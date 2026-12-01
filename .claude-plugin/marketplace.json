@@ -1,5 +1,13 @@
 {
   "name": "session-color",
-  "owner": { "name": "SluiceSpark LLC" },
-  "plugins": [{ "name": "session-color", "source": "./" }]
+  "owner": {
+    "name": "heyitsnak"
+  },
+  "description": "One color and one ASCII critter per project for Claude Code.",
+  "plugins": [
+    {
+      "name": "session-color",
+      "source": "./"
+    }
+  ]
 }
