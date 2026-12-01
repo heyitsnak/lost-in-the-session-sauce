@@ -16,13 +16,14 @@ Another, just hatched. Sessions outside any project share a gray band and one cr
 
 ## Install
 
-At the prompt of a terminal session:
+At the prompt of a terminal session, add the marketplace, then install from it:
 
 ```
-/plugin install session-color --marketplace heyitsnak/session-color
+/plugin marketplace add heyitsnak/session-color
+/plugin install session-color@lost-in-the-session-sauce
 ```
 
-Answer `y` to add the marketplace, pick a scope, then restart Claude so every session picks it up. From a shell it is `claude plugin install session-color --marketplace heyitsnak/session-color`.
+Pick a scope, then restart Claude so every session picks it up. Naming the marketplace after the `@` makes sure you get this copy, not another plugin of the same name. From a shell it is `claude plugin marketplace add heyitsnak/session-color`, then `claude plugin install session-color@lost-in-the-session-sauce`.
 
 ## What it needs
 
