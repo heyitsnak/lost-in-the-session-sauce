@@ -112,7 +112,7 @@ test('a new project takes the first new color once the first twenty are held', a
   harbor(on, 'C:\\GitHub\\quay', { colors: held(FIRST_20) })
   await $.session.start({ cwd: 'C:\\GitHub\\quay', surface: 'desktop', isInteractive: true })
 
-  expect(await run($, 'lost-in-the-session-sauce')).toContain('Color:   💙 cyan #06B6D4')
+  expect(await run($, 'sauce')).toContain('Color:   💙 cyan #06B6D4')
 })
 
 test('/project-color sets a color by name and refuses one it does not know', async ($, on) => {
@@ -121,7 +121,7 @@ test('/project-color sets a color by name and refuses one it does not know', asy
 
   expect(await run($, 'project-color', 'teal')).toContain('→ 🩵 teal #2DD4BF')
   expect(await run($, 'project-color', 'plaid')).toContain('is not a palette name')
-  expect(await run($, 'lost-in-the-session-sauce')).toContain('Color:   🩵 teal #2DD4BF')
+  expect(await run($, 'sauce')).toContain('Color:   🩵 teal #2DD4BF')
 })
 
 test('outside a project: no color to change, and the look is gray', async ($, on) => {
@@ -222,7 +222,7 @@ test('/look off clears the look; /look on sets it again', async ($, on) => {
 
   expect(await run($, 'look', 'off')).toContain('harbor: look off')
   expect(themes.at(-1)).toBe('clear')
-  expect(await run($, 'lost-in-the-session-sauce')).toContain('Look:    off')
+  expect(await run($, 'sauce')).toContain('Look:    off')
 
   await run($, 'look', 'on')
   expect((themes.at(-1) as any).style).toBeDefined()
@@ -260,5 +260,5 @@ test('a build that refuses the look still starts the session', async ($, on) => 
   })
 
   await $.session.start({ cwd: 'C:\\GitHub\\harbor', surface: 'desktop', isInteractive: true })
-  expect(await run($, 'lost-in-the-session-sauce')).toContain('Look:    on')
+  expect(await run($, 'sauce')).toContain('Look:    on')
 })

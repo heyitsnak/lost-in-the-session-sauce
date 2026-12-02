@@ -15,7 +15,7 @@ import { colorFor, colorNamed, colorsOf, emojiOf, GRAY, nextColor, PALETTE, proj
 //   /look [on|off]                             this project's look (look.ts)
 //   /next-color                                this project's next color in line
 //   /project-color [name|#RRGGBB|none]         the palette, or set a color
-//   /lost-in-the-session-sauce                             what this session shows
+//   /sauce                                     what this session shows
 //   /refresh-color                             set the look again; say which code runs
 //   /critter [hatch|hat <name>|list|reset]     this project's critter (pet/)
 
@@ -38,7 +38,7 @@ const SPECS: readonly CommandSpec[] = [
     immediate: true,
   },
   {
-    name: 'lost-in-the-session-sauce',
+    name: 'sauce',
     description: 'Show what this session draws: project, color, look, and these commands.',
     immediate: true,
   },
@@ -175,7 +175,7 @@ async function statusCommand($: EngineInterface) {
       `Color:   ${swatch(color)}\n` +
       `Look:    ${(await lookIsOn($, project)) ? 'on' : 'off'}\n` +
       `Critter: ${await critterLine($, project)}\n` +
-      'Commands: /look [on|off] · /next-color · /project-color [name|#RRGGBB|none] · /lost-in-the-session-sauce · /refresh-color · /critter\n' +
+      'Commands: /look [on|off] · /next-color · /project-color [name|#RRGGBB|none] · /sauce · /refresh-color · /critter\n' +
       'Or ask Claude: "make this project teal".',
   )
 }
@@ -325,7 +325,7 @@ export function commands(on: On) {
     failed('project-color'),
   )
   on('command.run', { command: 'look' }, ($, e) => lookCommand($, e.args)).catch(() => failed('look'))
-  on('command.run', { command: 'lost-in-the-session-sauce' }, $ => statusCommand($)).catch(() => failed('lost-in-the-session-sauce'))
+  on('command.run', { command: 'sauce' }, $ => statusCommand($)).catch(() => failed('sauce'))
   on('command.run', { command: 'refresh-color' }, $ => refreshCommand($)).catch(() => failed('refresh-color'))
   on('command.run', { command: 'critter' }, ($, e) => critterCommand($, e.args)).catch(() => failed('critter'))
 }

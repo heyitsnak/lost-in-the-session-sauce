@@ -92,7 +92,7 @@ They run with no Claude turn, even mid-turn. Their answer is for you alone; Clau
 | `/look` / `/look on` / `/look off` | This project's look: message tint, tool cards and its chord |
 | `/next-color` | Moves this project to the next free palette color |
 | `/project-color [name\|#RRGGBB\|none]` | Shows the palette, or sets or forgets this project's color |
-| `/lost-in-the-session-sauce` | What this session shows, and these commands |
+| `/sauce` | What this session shows, and these commands |
 | `/refresh-color` | Sets the look again and says which version is running |
 
 You can also ask Claude: "make this project teal", or "set harbor to #F4900C and nimbus to #55ACEE". It uses the mod's `set_project_color` tool.
