@@ -12,9 +12,9 @@ const CELL = { maxColumns: 56, floatColumns: 106, floatRows: 14, isWorking: fals
 const DOWN = { type: 'down', x: 4, y: 3, button: 'left', in: 'critter' } as const
 
 // The world beneath the mod: a session in C:\GitHub\harbor and a store holding `entries`.
-function harbor(on: On, entries: Record<string, unknown> = {}) {
+function harbor(on: On, entries: Record<string, unknown> = {}, env: Record<string, string> = {}) {
   mock.store(on, entries)
-  mock.env(on, {})
+  mock.env(on, env)
   const clock = mock.clock(on, { now: Date.UTC(2026, 11, 1, 18, 0, 0) })
   on('fs.read', () => ({ value: '{ "name": "lost-in-the-session-sauce", "version": "9.9.9" }' }) as any)
   on('session.cwd', () => ({ value: 'C:\\GitHub\\harbor' }))
@@ -471,6 +471,16 @@ test('/critter narrow face shrinks a critter to one line in a narrow pane; a wid
   const term = await $.ui.mount({ plugin: PLUGIN, surface: 'terminal', component: 'BesidePrompt', props: { ...CELL, floatRows: 8 } } as any)
   expect((await term.find({ type: 'Client', key: 'critter' }))?.props.height).toBe(6)
   await term.unmount()
+})
+
+test('a cloud session draws no critter, since its page cannot load one', async ($, on) => {
+  harbor(on, {}, { CLAUDE_CODE_REMOTE: 'true' })
+  await start($)
+  await run($, 'hatch')
+  const ui = await mount($)
+  expect(await ui.find({ type: 'Client', key: 'critter' })).toBeFalsy()
+  expect(await ui.find({ type: 'Client', key: 'bubble' })).toBeFalsy()
+  await ui.unmount()
 })
 
 test('Haiku is opt-in: until it is turned on no model is called, and a typo gets a canned laugh', async ($, on) => {

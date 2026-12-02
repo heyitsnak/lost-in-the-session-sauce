@@ -53,6 +53,11 @@ export async function setHaiku($: EngineInterface, isOn: boolean) {
   await $.store.set(HAIKU, isOn)
 }
 
+/** Whether this session runs in a cloud container, whose page loads no surface modules: the critter steps aside there. */
+async function inCloud($: EngineInterface) {
+  return (await $.env.get('CLAUDE_CODE_REMOTE').catch(() => undefined)) === 'true'
+}
+
 // The critter's spot beside the prompt arrived in this build of Claude Code.
 const NEEDS = [2, 1, 331] as const
 let isSupportSaid = false
@@ -177,7 +182,7 @@ export async function heardPrompt($: EngineInterface, text: string) {
 export function beside(on: On) {
   on('ui.render', { component: 'BesidePrompt' }, async ($, e, next) => {
     const { maxColumns, floatColumns } = e.props
-    if (e.surface !== 'desktop' && e.surface !== 'terminal') {
+    if ((e.surface !== 'desktop' && e.surface !== 'terminal') || (await inCloud($))) {
       return next(e)
     }
     const isInRow = maxColumns >= WIDTH

@@ -103,7 +103,7 @@ lost-in-the-session-sauce is a mod: TypeScript that Claude Code loads and runs i
 
 **It runs no commands and no other tools.** It starts no shell, program or script, calls no agent and no other tool, and makes no network request of its own. Its one way out is the opt-in Haiku call below.
 
-**What it reads:** the session's folder and git repository (to name the project), how full the context is (for the band's meter), Claude Code's version (to know whether the critter can be drawn), the prompts you submit (see the notebook above), its own `.claude-plugin/plugin.json` (so `/refresh-color` can say which version is on disk), and one environment variable, `CLAUDE_CODE_PLUGIN_DIR_WATCH`, only so `/refresh-color` can say whether a saved edit reloads it. It reads no keys, tokens or other settings.
+**What it reads:** the session's folder and git repository (to name the project), how full the context is (for the band's meter), Claude Code's version (to know whether the critter can be drawn), the prompts you submit (see the notebook above), its own `.claude-plugin/plugin.json` (so `/refresh-color` can say which version is on disk), and two environment variables: `CLAUDE_CODE_PLUGIN_DIR_WATCH`, only so `/refresh-color` can say whether a saved edit reloads it, and `CLAUDE_CODE_REMOTE`, only to tell a cloud session. It reads no keys, tokens or other settings.
 
 **What it writes:** its own storage on your machine (project colors, critters, the notebook, your `/look`, `/critter haiku` and `/critter narrow` choices) and the session's theme.
 
@@ -140,6 +140,7 @@ It needs no other plugin.
 - **Another open session of the same project** shows a hatch or a new hat at its next redraw, not at once.
 - **Two sessions saving at the same instant** can overwrite each other's notebook entry. It is rare, and costs one quote or one count.
 - **The typo finder is small on purpose.** It misses typos two slips away and words under five letters, and now and then it laughs at a real word it does not know. A word you type twice becomes the project's own and is left alone.
+- **No critter in cloud sessions.** A cloud session's page loads no mod's surface modules, so the critter and its bubble can't draw there; the mod leaves the spot empty. The band, the look and the commands still work. Use the desktop app or the terminal for the critter.
 - WSL sessions have their own `~/.claude`, so they need the mod installed inside WSL and keep their own colors and critters.
 
 ## For developers
