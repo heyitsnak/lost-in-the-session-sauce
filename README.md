@@ -1,4 +1,4 @@
-# session-color
+# lost-in-the-session-sauce
 
 A Claude Code mod that gives every project its own color and its own ASCII critter, so sessions are easy to tell apart at a glance, most of all in split view.
 
@@ -19,11 +19,11 @@ Another, just hatched. Sessions outside any project share a gray band and one cr
 At the prompt of a terminal session, add the marketplace, then install from it:
 
 ```
-/plugin marketplace add heyitsnak/session-color
-/plugin install session-color@lost-in-the-session-sauce
+/plugin marketplace add heyitsnak/lost-in-the-session-sauce
+/plugin install lost-in-the-session-sauce@lost-in-the-session-sauce
 ```
 
-Pick a scope, then restart Claude so every session picks it up. Naming the marketplace after the `@` makes sure you get this copy, not another plugin of the same name. From a shell it is `claude plugin marketplace add heyitsnak/session-color`, then `claude plugin install session-color@lost-in-the-session-sauce`.
+Pick a scope, then restart Claude so every session picks it up. Naming the marketplace after the `@` makes sure you get this copy, not another plugin of the same name. From a shell it is `claude plugin marketplace add heyitsnak/lost-in-the-session-sauce`, then `claude plugin install lost-in-the-session-sauce@lost-in-the-session-sauce`.
 
 ## What it needs
 
@@ -92,14 +92,14 @@ They run with no Claude turn, even mid-turn. Their answer is for you alone; Clau
 | `/look` / `/look on` / `/look off` | This project's look: message tint, tool cards and its chord |
 | `/next-color` | Moves this project to the next free palette color |
 | `/project-color [name\|#RRGGBB\|none]` | Shows the palette, or sets or forgets this project's color |
-| `/session-color` | What this session shows, and these commands |
+| `/lost-in-the-session-sauce` | What this session shows, and these commands |
 | `/refresh-color` | Sets the look again and says which version is running |
 
 You can also ask Claude: "make this project teal", or "set harbor to #F4900C and nimbus to #55ACEE". It uses the mod's `set_project_color` tool.
 
 ## What it runs and sends
 
-session-color is a mod: TypeScript that Claude Code loads and runs inside itself. In short, it draws, it keeps a little state on your machine, and with your opt-in it makes one small Haiku call.
+lost-in-the-session-sauce is a mod: TypeScript that Claude Code loads and runs inside itself. In short, it draws, it keeps a little state on your machine, and with your opt-in it makes one small Haiku call.
 
 **It runs no commands and no other tools.** It starts no shell, program or script, calls no agent and no other tool, and makes no network request of its own. Its one way out is the opt-in Haiku call below.
 
@@ -145,7 +145,7 @@ It needs no other plugin.
 ## For developers
 
 ```
-session-color/
+lost-in-the-session-sauce/
 ├── .claude-plugin/
 │   ├── plugin.json          manifest
 │   └── marketplace.json     makes this repository installable

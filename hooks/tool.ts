@@ -7,7 +7,7 @@ import { colorFor, colorsOf, EMOJI, emojiOf, GRAY, HEX, type ProjectMap, project
 // set_project_color: the tool Claude changes a project's color with. One
 // project (`project` + `color`), several (`colors`), or nothing to read the map back.
 
-const TOOL = 'mcp__session-color__set_project_color'
+const TOOL = 'mcp__lost-in-the-session-sauce__set_project_color'
 
 type Input = {
   project?: string
@@ -65,7 +65,7 @@ export async function offerTool($: EngineInterface) {
     await $.tool.register({
       name: 'set_project_color',
       description:
-        'Sets the color the session-color mod draws a project in, in every session of that project: the band above the prompt and the look. ' +
+        'Sets the color the lost-in-the-session-sauce mod draws a project in, in every session of that project: the band above the prompt and the look. ' +
         'The project is the folder right after GitHub in the session path. A project with no color gets the next palette color no other project uses; colors are meant to be unique, so pick one no other project has. ' +
         "`project` + `color` sets one project (leave `project` out for this session's project); `colors` sets several at once as {project: value}. " +
         'A color is #RRGGBB, or "none" to forget it so the project gets the next unused color. ' +
@@ -87,6 +87,6 @@ export async function offerTool($: EngineInterface) {
 
 export function tool(on: On) {
   on('tool.call', { tool: TOOL }, ($, e) => setColor($, e as Input)).catch(() => ({
-    deny: 'session-color could not save the change.',
+    deny: 'lost-in-the-session-sauce could not save the change.',
   }))
 }

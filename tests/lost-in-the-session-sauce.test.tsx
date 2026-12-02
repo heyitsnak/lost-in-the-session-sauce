@@ -3,8 +3,8 @@ import { expect, mock, test } from 'claude-code/testing'
 
 import { eggFor } from '../hooks/pet/species'
 
-const PLUGIN = 'session-color'
-const TOOL = 'mcp__session-color__set_project_color'
+const PLUGIN = 'lost-in-the-session-sauce'
+const TOOL = 'mcp__lost-in-the-session-sauce__set_project_color'
 const GREEN = '#78B159' // the palette's first color: a new project's
 
 // The world beneath the mod: a session in C:\GitHub\harbor, a store holding
@@ -14,7 +14,7 @@ function harbor(on: On, cwd = 'C:\\GitHub\\harbor\\src', entries: Record<string,
   mock.store(on, entries)
   mock.env(on, env)
   mock.clock(on, { now: Date.UTC(2026, 10, 24, 18, 0, 0) })
-  on('fs.read', () => ({ value: '{ "name": "session-color", "version": "9.9.9" }' }) as any)
+  on('fs.read', () => ({ value: '{ "name": "lost-in-the-session-sauce", "version": "9.9.9" }' }) as any)
   on('session.cwd', () => ({ value: cwd }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('tool.register', () => ({ value: { name: TOOL } }) as any)
@@ -112,7 +112,7 @@ test('a new project takes the first new color once the first twenty are held', a
   harbor(on, 'C:\\GitHub\\quay', { colors: held(FIRST_20) })
   await $.session.start({ cwd: 'C:\\GitHub\\quay', surface: 'desktop', isInteractive: true })
 
-  expect(await run($, 'session-color')).toContain('Color:   💙 cyan #06B6D4')
+  expect(await run($, 'lost-in-the-session-sauce')).toContain('Color:   💙 cyan #06B6D4')
 })
 
 test('/project-color sets a color by name and refuses one it does not know', async ($, on) => {
@@ -121,7 +121,7 @@ test('/project-color sets a color by name and refuses one it does not know', asy
 
   expect(await run($, 'project-color', 'teal')).toContain('→ 🩵 teal #2DD4BF')
   expect(await run($, 'project-color', 'plaid')).toContain('is not a palette name')
-  expect(await run($, 'session-color')).toContain('Color:   🩵 teal #2DD4BF')
+  expect(await run($, 'lost-in-the-session-sauce')).toContain('Color:   🩵 teal #2DD4BF')
 })
 
 test('outside a project: no color to change, and the look is gray', async ($, on) => {
@@ -222,7 +222,7 @@ test('/look off clears the look; /look on sets it again', async ($, on) => {
 
   expect(await run($, 'look', 'off')).toContain('harbor: look off')
   expect(themes.at(-1)).toBe('clear')
-  expect(await run($, 'session-color')).toContain('Look:    off')
+  expect(await run($, 'lost-in-the-session-sauce')).toContain('Look:    off')
 
   await run($, 'look', 'on')
   expect((themes.at(-1) as any).style).toBeDefined()
@@ -260,5 +260,5 @@ test('a build that refuses the look still starts the session', async ($, on) => 
   })
 
   await $.session.start({ cwd: 'C:\\GitHub\\harbor', surface: 'desktop', isInteractive: true })
-  expect(await run($, 'session-color')).toContain('Look:    on')
+  expect(await run($, 'lost-in-the-session-sauce')).toContain('Look:    on')
 })

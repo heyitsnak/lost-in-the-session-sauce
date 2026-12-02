@@ -6,7 +6,7 @@
   "description": "One color and one ASCII critter per project for Claude Code.",
   "plugins": [
     {
-      "name": "session-color",
+      "name": "lost-in-the-session-sauce",
       "source": "./"
     }
   ]

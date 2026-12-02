@@ -1,5 +1,5 @@
 #Requires -Version 7
-# Turns session-color on in every Claude Code session (Desktop included):
+# Turns lost-in-the-session-sauce on in every Claude Code session (Desktop included):
 # adds this mod's folder to CLAUDE_CODE_PLUGIN_DIRS in ~/.claude/settings.json,
 # and sets CLAUDE_CODE_PLUGIN_DIR_WATCH=1 so a saved edit reloads the mod in
 # open desktop sessions by itself.

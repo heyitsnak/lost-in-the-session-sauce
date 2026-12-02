@@ -8,7 +8,7 @@ import { claim } from './project'
 import { rail } from './rail'
 import { offerTool, tool } from './tool'
 
-// session-color: one color per project on every session. Each part is its own
+// lost-in-the-session-sauce: one color per project on every session. Each part is its own
 // file; this one only wires them together.
 //
 //   project.ts     which project a session is in, its color, the palette
@@ -16,7 +16,7 @@ import { offerTool, tool } from './tool'
 //   band.tsx       the band above the prompt, with the context meter
 //   rail.tsx       the rail down Claude's replies and tool rows
 //   look.ts        the session's theme: message tint, tool cards, the project's chord
-//   commands.ts    /look, /next-color, /project-color, /session-color, /refresh-color
+//   commands.ts    /look, /next-color, /project-color, /lost-in-the-session-sauce, /refresh-color
 //   tool.ts        set_project_color, how Claude changes a project's color
 
 export const register: Register = on => {

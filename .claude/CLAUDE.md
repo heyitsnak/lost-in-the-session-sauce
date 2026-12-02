@@ -1,4 +1,4 @@
-# session-color
+# lost-in-the-session-sauce
 
 A Claude Code mod: one color and one ASCII critter per project. `README.md` says what it draws, its commands and its limits; its "For developers" section maps the code.
 

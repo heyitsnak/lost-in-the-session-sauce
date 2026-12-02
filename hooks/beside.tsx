@@ -69,7 +69,7 @@ export async function checkSupport($: EngineInterface) {
   const isOlder = at >= 0 && (have[at] ?? 0) < NEEDS[at]!
   if (isOlder) {
     isSupportSaid = true
-    $.ui.toast(`session-color: critters need Claude Code ${NEEDS.join('.')} or newer (this is ${base}). The band and the look still work.`)
+    $.ui.toast(`lost-in-the-session-sauce: critters need Claude Code ${NEEDS.join('.')} or newer (this is ${base}). The band and the look still work.`)
   }
 }
 

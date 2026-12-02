@@ -1,5 +1,5 @@
 {
-  "name": "session-color",
+  "name": "lost-in-the-session-sauce",
   "version": "1.0.0",
   "description": "One color per project on every Claude Code session: a band above the prompt, a look, and the project's own ASCII critter beside the message box. It hatches from an egg, blinks, glances, gets petted, talks, and laughs at typos.",
   "icon": ".claude-plugin/icon.png",
@@ -8,5 +8,5 @@
     "name": "heyitsnak",
     "url": "https://github.com/heyitsnak"
   },
-  "repository": "https://github.com/heyitsnak/session-color"
+  "repository": "https://github.com/heyitsnak/lost-in-the-session-sauce"
 }

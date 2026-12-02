@@ -7,7 +7,7 @@ import { readProse } from '../hooks/pet/typos'
 import { critterFrames, eggFrames, faceFrames, HEIGHT, WIDTH } from '../hooks/pet/species'
 import type { Pet } from '../hooks/pet/species'
 
-const PLUGIN = 'session-color'
+const PLUGIN = 'lost-in-the-session-sauce'
 const CELL = { maxColumns: 56, floatColumns: 106, floatRows: 14, isWorking: false }
 const DOWN = { type: 'down', x: 4, y: 3, button: 'left', in: 'critter' } as const
 
@@ -16,7 +16,7 @@ function harbor(on: On, entries: Record<string, unknown> = {}) {
   mock.store(on, entries)
   mock.env(on, {})
   const clock = mock.clock(on, { now: Date.UTC(2026, 11, 1, 18, 0, 0) })
-  on('fs.read', () => ({ value: '{ "name": "session-color", "version": "9.9.9" }' }) as any)
+  on('fs.read', () => ({ value: '{ "name": "lost-in-the-session-sauce", "version": "9.9.9" }' }) as any)
   on('session.cwd', () => ({ value: 'C:\\GitHub\\harbor' }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('tool.register', () => ({ value: { name: 'tool' } }) as any)
@@ -517,7 +517,7 @@ test('any git repository is a project, by its folder name; a folder that is none
   mock.store(on, {})
   mock.env(on, {})
   mock.clock(on, { now: Date.UTC(2026, 11, 1, 18, 0, 0) })
-  on('fs.read', () => ({ value: '{ "name": "session-color", "version": "9.9.9" }' }) as any)
+  on('fs.read', () => ({ value: '{ "name": "lost-in-the-session-sauce", "version": "9.9.9" }' }) as any)
   on('command.register', (_, e) => ({ value: { command: e.name } }) as any)
   on('tool.register', () => ({ value: { name: 'tool' } }) as any)
   on('theme.set', () => ({ value: { isDrawn: true, requestId: 'theme' } }))
