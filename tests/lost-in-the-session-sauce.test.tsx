@@ -37,7 +37,7 @@ async function run($: any, command: string, args = '') {
   return String(ran?.text)
 }
 
-test('a project session sets its look in its color, with no backdrop', async ($, on) => {
+test('a project session sets its look in its color, with no backdrop until /panes on', async ($, on) => {
   const themes = harbor(on)
 
   await $.session.start({ cwd: 'C:\\GitHub\\harbor', surface: 'desktop', isInteractive: true })
@@ -261,4 +261,232 @@ test('a build that refuses the look still starts the session', async ($, on) => 
 
   await $.session.start({ cwd: 'C:\\GitHub\\harbor', surface: 'desktop', isInteractive: true })
   expect(await run($, 'sauce')).toContain('Look:    on')
+})
+
+const LOCAL = 'C:\\Users\\someone\\AppData\\Local'
+const ROAMING = 'C:\\Users\\someone\\AppData\\Roaming'
+const HOME = 'C:\\Users\\someone'
+const WINDOWS = { LOCALAPPDATA: LOCAL, APPDATA: ROAMING, USERPROFILE: HOME }
+const APP = `${LOCAL}\\Claude-Data\\claude_1`
+const ORANGE = '#F4900C'
+const NIMBUS_RECORD = `${APP}\\claude-code-sessions\\a\\b\\nimbus-1.json`
+const NIMBUS_TRANSCRIPT = `${HOME}\\.claude\\projects\\C--GitHub-nimbus\\cli-1.jsonl`
+const SPLIT = {
+  main_window: { panes: [{ col: 0, row: 0, kind: 'session', is_this_session: true }, { col: 1, row: 0, kind: 'session', session_id: 'nimbus-1' }] },
+  this_session: { shown_in: 'the main pane' },
+}
+
+// The desktop app beneath /panes: its files, its window tool and the window's
+// size. Harbor is in the first pane, nimbus in the second. The test changes
+// `world` to move things.
+function desktopApp(on: On, env: Record<string, string> = WINDOWS) {
+  const world = {
+    layout: SPLIT as unknown,
+    calls: [] as string[],
+    isHung: false,
+    surfaces: ['desktop'] as ('desktop' | 'terminal')[],
+    files: {
+      [`${APP}\\claude_desktop_config.json`]: '{}',
+      [`${APP}\\config.json`]: '{}',
+      [NIMBUS_RECORD]: JSON.stringify({ cliSessionId: 'cli-1', cwd: 'C:\\GitHub\\nimbus' }),
+      [NIMBUS_TRANSCRIPT]: `${JSON.stringify({ cwd: 'C:\\GitHub\\nimbus' })}\n`,
+    } as Record<string, string>,
+  }
+  const themes: unknown[] = []
+  mock.store(on, { colors: { harbor: GREEN, nimbus: ORANGE } })
+  mock.env(on, env)
+  const clock = mock.clock(on, { now: Date.UTC(2026, 10, 24, 18, 0, 0) })
+  // Off Windows the engine takes C:\... for a relative path and puts a folder before it.
+  const plain = (path: string) => path.replace(/^.*?(?=[A-Z]:\\)/, '')
+  const read = (path: string) => {
+    const text = world.files[plain(path)]
+    if (text === undefined) throw new Error(`no such file: ${path}`)
+    return text
+  }
+  on('fs.read', (_, e) => ({ value: e.path.endsWith('plugin.json') ? '{ "version": "9.9.9" }' : read(e.path) }) as any)
+  on('fs.exists', (_, e) => ({ value: world.files[plain(e.path)] !== undefined }))
+  on('fs.stat', (_, e) => ({ value: { kind: 'file', size: read(e.path).length, mtimeMs: 0 } }) as any)
+  on('fs.list', (_, e) => {
+    const folder = `${plain(e.path)}\\`
+    const under = Object.keys(world.files).filter(f => f.startsWith(folder)).map(f => f.slice(folder.length).split('\\'))
+    if (under.length === 0) throw new Error(`no such folder: ${folder}`)
+    const kinds = new Map(under.map(parts => [parts[0]!, parts.length > 1 ? 'dir' : 'file']))
+    return { value: [...kinds].map(([name, kind]) => ({ name, kind, size: 0 })) } as any
+  })
+  on('process.run', () => ({ value: { exitCode: 0, stdout: '1920 1080 96\r\n', stderr: '' } }) as any)
+  on('mcp.call', (_, e) => {
+    world.calls.push(`${e.server} ${e.tool}`)
+    if (world.isHung) return new Promise<never>(() => {})
+    return { value: { content: [{ type: 'text', text: JSON.stringify(world.layout) }] } } as any
+  })
+  on('session.surfaces', () => ({ value: world.surfaces }))
+  on('session.cwd', () => ({ value: 'C:\\GitHub\\harbor' }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('session.attach', (_, e) => ({ clientId: e.clientId }))
+  on('prompt.submit', (_, e) => ({ text: e.text }) as any)
+  on('tool.register', () => ({ value: { name: TOOL } }) as any)
+  on('command.register', (_, e) => ({ value: { command: e.name } }) as any)
+  on('theme.set', (_, e) => {
+    themes.push(e)
+    return { value: { isDrawn: true, requestId: 'theme' } }
+  })
+  return { world, themes, clock, tick: () => clock.advance(1500) }
+}
+
+const START = { cwd: 'C:\\GitHub\\harbor', surface: 'desktop', isInteractive: true } as const
+
+// The backdrop as drawn: the shader's values, and each pane slot's swatch.
+async function backdrop($: any) {
+  const ui = await $.ui.mount({ plugin: PLUGIN, surface: 'desktop', component: 'Backdrop', props: { plugin: PLUGIN, scene: 'panes' } })
+  const shader = await ui.find({ type: 'Shader' })
+  const svg = await ui.find({ type: 'Svg' })
+  await ui.unmount()
+  const colors = [...String(svg?.props.source).matchAll(/class="s"[^>]*fill="(#\w+)"/g)].map(m => m[1]!.toUpperCase())
+  return { values: shader?.props.values, colors }
+}
+
+test('/panes on adds the backdrop to the look and asks the app for its layout; /panes off takes it away', async ($, on) => {
+  const { world, themes, tick } = desktopApp(on)
+  await $.session.start(START)
+  expect((themes.at(-1) as any).backdrop).toBeUndefined()
+  expect(world.calls).toHaveLength(0) // off: nothing is read
+
+  const answer = await run($, 'panes', 'on')
+  expect(answer).toContain('Panes on, for every session')
+  expect(answer).not.toContain('was not found')
+  await tick()
+  expect((themes.at(-1) as any).backdrop).toEqual({ scene: 'panes' })
+  expect((themes.at(-1) as any).colors.label).toBe('HARBOR') // the rest of the look stays
+  expect(world.calls).toContain('ccd_window get_window_layout')
+  expect(await run($, 'sauce')).toContain('Panes:   on')
+
+  expect(await run($, 'panes', 'off')).toContain('Panes off')
+  expect((themes.at(-1) as any).backdrop).toBeUndefined()
+  const calls = world.calls.length
+  await tick()
+  expect(world.calls).toHaveLength(calls)
+})
+
+test('/panes on is for the desktop app on Windows only: elsewhere it says so and changes nothing', async ($, on) => {
+  const { world, themes, tick } = desktopApp(on, {})
+  await $.session.start(START)
+  expect(await run($, 'panes', 'on')).toContain('Windows only')
+  expect(themes).toHaveLength(1)
+  expect(await run($, 'sauce')).toContain('Panes:   off')
+  await tick()
+  expect(world.calls).toHaveLength(0)
+})
+
+test('a terminal session on Windows refuses /panes on, and polls nothing when it is on elsewhere', async ($, on) => {
+  const { world, tick } = desktopApp(on)
+  await $.session.start(START)
+  await run($, 'panes', 'on')
+  world.surfaces = ['terminal']
+  await $.session.start({ ...START, surface: 'terminal' })
+  const calls = world.calls.length
+  await tick()
+  expect(world.calls).toHaveLength(calls)
+  expect(await run($, 'panes', 'on')).toContain('Windows only')
+})
+
+test('the first pane\'s session paints every pane in its own project color', async ($, on) => {
+  const { tick } = desktopApp(on)
+  await $.session.start(START)
+  await run($, 'panes', 'on')
+  await tick()
+  const { values, colors } = await backdrop($)
+  expect(colors.slice(0, 4)).toEqual([GREEN, '#000000', ORANGE, '#000000'])
+  expect(values).toMatchObject({ s: 232 / 1920, t: 45 / 1080, rows: 0, c1: 0.5, c2: 2, c3: 2 })
+})
+
+test('a pane whose session moved outside any project turns neutral', async ($, on) => {
+  const { world, tick } = desktopApp(on)
+  await $.session.start(START)
+  await run($, 'panes', 'on')
+  world.files[NIMBUS_TRANSCRIPT] += `${JSON.stringify({ cwd: 'C:\\Temp' })}\n`
+  await tick()
+  expect((await backdrop($)).colors[2]).toBe('#000000')
+  await tick() // unchanged since: the same answer from what was kept
+  expect((await backdrop($)).colors[2]).toBe('#000000')
+})
+
+test('a pane whose files can\'t be read keeps its color and never holds up the others', async ($, on) => {
+  const { world, tick } = desktopApp(on)
+  await $.session.start(START)
+  await run($, 'panes', 'on')
+  await tick()
+
+  const record = world.files[NIMBUS_RECORD]!
+  world.files[NIMBUS_RECORD] = record.slice(0, 20) // half written
+  world.layout = { ...SPLIT, main_window: { ...SPLIT.main_window, sidebar_collapsed: true } }
+  await tick()
+  const torn = await backdrop($)
+  expect(torn.values.s).toBe(0) // the layout still follows
+  expect(torn.colors[2]).toBe(ORANGE)
+
+  // The transcript moves to another folder, and is found again there.
+  world.files[NIMBUS_RECORD] = record
+  delete world.files[NIMBUS_TRANSCRIPT]
+  world.files[`${HOME}\\.claude\\projects\\C--GitHub-harbor\\cli-1.jsonl`] = `${JSON.stringify({ cwd: 'C:\\GitHub\\harbor' })}\n`
+  await tick()
+  expect((await backdrop($)).colors[2]).toBe(ORANGE)
+  await tick()
+  expect((await backdrop($)).colors[2]).toBe(GREEN)
+})
+
+test('the app data folder is the one that holds this window\'s sessions, %APPDATA% included', async ($, on) => {
+  const { world, tick } = desktopApp(on)
+  const roaming = `${ROAMING}\\Claude`
+  world.files[`${roaming}\\claude_desktop_config.json`] = '{}'
+  world.files[`${roaming}\\config.json`] = '{ "bootFrameLayout": { "sidebarWidth": 480 } }'
+  world.files[`${roaming}\\claude-code-sessions\\a\\b\\nimbus-1.json`] = world.files[NIMBUS_RECORD]!
+  delete world.files[NIMBUS_RECORD]
+  await $.session.start(START)
+  await run($, 'panes', 'on')
+  await tick()
+  const { values, colors } = await backdrop($)
+  expect(values.s).toBe(480 / 1920)
+  expect(colors[2]).toBe(ORANGE)
+})
+
+test('/panes on says so when the app data folder is not found', async ($, on) => {
+  const { world } = desktopApp(on)
+  world.files = {}
+  await $.session.start(START)
+  expect(await run($, 'panes', 'on')).toContain('data folder was not found')
+})
+
+test('a session in a pop-out window paints it whole in its own color', async ($, on) => {
+  const { world, tick } = desktopApp(on)
+  world.layout = { main_window: { panes: [] }, this_session: { shown_in: 'a window of its own' } }
+  await $.session.start(START)
+  await run($, 'panes', 'on')
+  await tick()
+  const { values, colors } = await backdrop($)
+  expect(colors[0]).toBe(GREEN)
+  expect(values).toMatchObject({ s: 0, t: 0, rows: 0, c1: 2 })
+})
+
+test('/panes starts when the desktop app joins after the session has started', async ($, on) => {
+  const { world, themes, tick } = desktopApp(on)
+  await $.session.start(START)
+  await run($, 'panes', 'on')
+  world.surfaces = []
+  await $.session.start({ ...START, surface: null })
+  expect((themes.at(-1) as any).backdrop).toBeUndefined()
+  const calls = world.calls.length
+
+  world.surfaces = ['desktop']
+  await $.session.attach({ clientId: 'app', surface: 'desktop' } as any)
+  expect((themes.at(-1) as any).backdrop).toEqual({ scene: 'panes' })
+  await tick()
+  expect(world.calls.length).toBeGreaterThan(calls)
+})
+
+test('a window tool that never answers holds up neither the command nor a prompt', async ($, on) => {
+  const { world } = desktopApp(on)
+  world.isHung = true
+  await $.session.start(START)
+  expect(await run($, 'panes', 'on')).toContain('Panes on')
+  await $.prompt.submit({ text: 'hello' } as any)
 })

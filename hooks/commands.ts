@@ -2,6 +2,7 @@ import type { CommandSpec, EngineInterface, On } from 'claude-code'
 
 import { forgetShown, lookIsOn, setLook, showLook } from './look'
 import { haikuIsOn, narrowOf, setHaiku, setNarrow } from './beside'
+import { appDirs, panesAreOn, panesCanRun, setPanes, startPanes } from './panes'
 import { forget, memoryOf } from './pet/memory'
 import { hatch, petOf, registryOf, setHat, STRAY, unhatch } from './pet/seed'
 import { HAT_IDS } from './pet/species'
@@ -13,6 +14,7 @@ import { colorFor, colorNamed, colorsOf, emojiOf, GRAY, nextColor, PALETTE, proj
 // once, even mid-turn.
 //
 //   /look [on|off]                             this project's look (look.ts)
+//   /panes [on|off]                            each split pane's color behind it (panes.tsx)
 //   /next-color                                this project's next color in line
 //   /project-color [name|#RRGGBB|none]         the palette, or set a color
 //   /sauce                                     what this session shows
@@ -34,6 +36,12 @@ const SPECS: readonly CommandSpec[] = [
   {
     name: 'look',
     description: "Turn this project's look on or off: message tint, tool cards and its own sound, in its color.",
+    argumentHint: '[on|off]',
+    immediate: true,
+  },
+  {
+    name: 'panes',
+    description: "Turn each split pane's own color behind it on or off (the desktop app on Windows).",
     argumentHint: '[on|off]',
     immediate: true,
   },
@@ -174,8 +182,9 @@ async function statusCommand($: EngineInterface) {
     `Project: ${project ?? 'none'}\n` +
       `Color:   ${swatch(color)}\n` +
       `Look:    ${(await lookIsOn($, project)) ? 'on' : 'off'}\n` +
+      `Panes:   ${(await panesAreOn($)) ? 'on' : 'off'}\n` +
       `Critter: ${await critterLine($, project)}\n` +
-      'Commands: /look [on|off] · /next-color · /project-color [name|#RRGGBB|none] · /sauce · /refresh-color · /critter\n' +
+      'Commands: /look [on|off] · /panes [on|off] · /next-color · /project-color [name|#RRGGBB|none] · /sauce · /refresh-color · /critter\n' +
       'Or ask Claude: "make this project teal".',
   )
 }
@@ -196,6 +205,31 @@ async function lookCommand($: EngineInterface, args: string) {
   const whose = project ?? 'Sessions outside a project'
   const others = word === '' ? '' : ' Its other open sessions follow at their next message.'
   return said(`${whose}: look ${(await lookIsOn($, project)) ? 'on' : 'off'}.${others}\n${LOOK_ABOUT}`)
+}
+
+const PANES_ABOUT =
+  'Panes: in split view, each pane gets its own project color behind it: a faint tint, a thin line and glow ' +
+  'along its edges that brighten near the pointer, and a glow and click rings in that color. ' +
+  'It is the look of the session in the first pane, so the look must be on there. While on, that session reads ' +
+  "the app's window layout and saved panes, each pane's session record and the end of its transcript (for its folder), " +
+  'and runs a short PowerShell command for the window size when it changes. Nothing leaves your machine.'
+
+async function panesCommand($: EngineInterface, args: string) {
+  const word = args.trim().toLowerCase()
+  if (word === 'on' && !(await panesCanRun($))) {
+    return said(`/panes works in the desktop app on Windows only, for now.\n${PANES_ABOUT}`)
+  }
+  if (word === 'on' || word === 'off') {
+    await setPanes($, word === 'on')
+    await showLook($)
+    await startPanes($)
+  } else if (word !== '') {
+    return said(`/panes on or /panes off.\n${PANES_ABOUT}`)
+  }
+  const others = word === '' ? '' : ' Other open sessions follow at their next message.'
+  const missing = word === 'on' && (await appDirs($)).length === 0
+  const problem = missing ? "\nBut the app's data folder was not found, so split panes stay neutral on this machine." : ''
+  return said(`Panes ${(await panesAreOn($)) ? 'on' : 'off'}, for every session.${others}${problem}\n${PANES_ABOUT}`)
 }
 
 const about = (pet: Pet) => `${pet.name} the ${pet.species} (${pet.eyes} eyes, ${pet.hat === 'none' ? 'no hat' : pet.hat})`
@@ -325,6 +359,7 @@ export function commands(on: On) {
     failed('project-color'),
   )
   on('command.run', { command: 'look' }, ($, e) => lookCommand($, e.args)).catch(() => failed('look'))
+  on('command.run', { command: 'panes' }, ($, e) => panesCommand($, e.args)).catch(() => failed('panes'))
   on('command.run', { command: 'sauce' }, $ => statusCommand($)).catch(() => failed('sauce'))
   on('command.run', { command: 'refresh-color' }, $ => refreshCommand($)).catch(() => failed('refresh-color'))
   on('command.run', { command: 'critter' }, ($, e) => critterCommand($, e.args)).catch(() => failed('critter'))
