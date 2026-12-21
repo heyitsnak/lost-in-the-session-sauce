@@ -47,16 +47,20 @@ let windowPx = { w: 1920, h: 1080, dpi: 96 }
 let viewportKey = ''
 const sessionFiles = new Map<string, string>()
 const transcripts = new Map<string, string>()
-/** A transcript's size when last read, and the project its last cwd named. */
-const lastSeen = new Map<string, { size: number; project: string | undefined }>()
+/** A transcript's size when last read, and the last cwd in it. */
+const lastSeen = new Map<string, { size: number; cwd: string | undefined }>()
+/** Each pane's project as last read, by session id: what it keeps while its files can't be read. */
+const lastProject = new Map<string, string | undefined>()
+/** The app's data folder, once one is known to hold a session of this window. */
+let knownDir: string | undefined
 
 export async function panesAreOn($: EngineInterface) {
   return (await $.store.get(KEY)) === 'on'
 }
 
-/** Whether this machine can run /panes: the app's files and window are read the Windows way. */
+/** Whether this session can run /panes: it shows in the desktop app, on Windows (its files and window are read that way). */
 export async function panesCanRun($: EngineInterface) {
-  return (await $.env.get('LOCALAPPDATA')) !== undefined
+  return (await $.env.get('LOCALAPPDATA')) !== undefined && (await $.session.surfaces()).includes('desktop')
 }
 
 export async function setPanes($: EngineInterface, isOn: boolean) {
@@ -68,14 +72,17 @@ export async function panesBackdrop($: EngineInterface) {
   return (await panesAreOn($)) && (await panesCanRun($)) ? { scene: SCENE } : undefined
 }
 
-/** Starts the 1.5 s refresh while /panes is on, and stops it when it is off. */
+/**
+ * Starts the 1.5 s refresh while /panes is on, and stops it when it is off.
+ * The first refresh is not awaited: a session's start and its prompts never wait for it.
+ */
 export async function startPanes($: EngineInterface) {
   const isOn = (await panesAreOn($)) && (await panesCanRun($))
   if (isOn && timer === undefined) {
     timer = $.clock.every(1500, () => {
       void refresh($)
     })
-    await refresh($)
+    void refresh($)
   } else if (!isOn && timer !== undefined) {
     timer.cancel()
     timer = undefined
@@ -99,16 +106,42 @@ function stillOf(colors: (string | undefined)[]) {
   )
 }
 
-/** The app's data folder: the claude_* folder under %LOCALAPPDATA%\Claude-Data that holds its config. */
-async function appDir($: EngineInterface) {
-  const local = await $.env.get('LOCALAPPDATA')
-  const base = `${local}\\Claude-Data`
-  for (const entry of await $.fs.list(base)) {
-    if (entry.kind === 'dir' && entry.name.startsWith('claude_') && (await $.fs.exists(`${base}\\${entry.name}\\claude_desktop_config.json`))) {
-      return `${base}\\${entry.name}`
+/**
+ * The folders that may hold the app's data, those with its config in them: the
+ * claude_* ones under %LOCALAPPDATA%\Claude-Data, and %APPDATA%\Claude.
+ */
+export async function appDirs($: EngineInterface) {
+  const base = `${await $.env.get('LOCALAPPDATA')}\\Claude-Data`
+  const entries = await $.fs.list(base).catch(() => [])
+  const dirs = entries.filter(e => e.kind === 'dir' && e.name.startsWith('claude_')).map(e => `${base}\\${e.name}`)
+  const roaming = await $.env.get('APPDATA')
+  if (roaming) {
+    dirs.push(`${roaming}\\Claude`)
+  }
+  const found: string[] = []
+  for (const dir of dirs) {
+    if (await $.fs.exists(`${dir}\\claude_desktop_config.json`).catch(() => false)) {
+      found.push(dir)
     }
   }
-  return undefined
+  return found
+}
+
+/** The running app's data folder: the one with a record of a session in this window, else the first. */
+async function appDir($: EngineInterface, ids: string[]) {
+  if (knownDir) {
+    return knownDir
+  }
+  const dirs = await appDirs($)
+  for (const dir of dirs) {
+    for (const id of ids) {
+      if (await sessionFile($, dir, id).catch(() => undefined)) {
+        knownDir = dir
+        return dir
+      }
+    }
+  }
+  return dirs[0]
 }
 
 /** A desktop session's record (its folders and CLI session id), found once by its id. */
@@ -139,7 +172,7 @@ async function transcriptOf($: EngineInterface, cli: string) {
   }
   const home = await $.env.get('USERPROFILE')
   const root = `${home}\\.claude\\projects`
-  for (const dir of await $.fs.list(root)) {
+  for (const dir of await $.fs.list(root).catch(() => [])) {
     const path = `${root}\\${dir.name}\\${cli}.jsonl`
     if (dir.kind === 'dir' && (await $.fs.exists(path))) {
       transcripts.set(cli, path)
@@ -152,7 +185,8 @@ async function transcriptOf($: EngineInterface, cli: string) {
 /**
  * Another session's project as its own copy of this mod sees it: from the last
  * cwd in its transcript (a session can move folders), else the folder the app
- * recorded at its start. Reads the transcript's tail only when it has grown.
+ * recorded at its start. A last cwd outside any project means no project.
+ * Reads the transcript's tail only when its size has changed.
  */
 async function projectOfSession($: EngineInterface, s: { cliSessionId?: string; cwd?: string; originCwd?: string }) {
   const fallback = projectOf(s.cwd ?? '') ?? projectOf(s.originCwd ?? '')
@@ -161,17 +195,39 @@ async function projectOfSession($: EngineInterface, s: { cliSessionId?: string; 
     return fallback
   }
   const { size } = await $.fs.stat(path)
-  const seen = lastSeen.get(path)
-  if (seen && seen.size === size) {
-    return seen.project ?? fallback
+  let seen = lastSeen.get(path)
+  if (seen?.size !== size) {
+    const length = Math.min(size, 65536)
+    const tail = await $.fs.read(path, { offset: size - length, length })
+    const last = [...tail.matchAll(/"cwd":"((?:[^"\\]|\\.)*)"/g)].pop()
+    seen = { size, cwd: last ? (JSON.parse(`"${last[1]}"`) as string) : seen?.cwd }
+    lastSeen.set(path, seen)
   }
-  const length = Math.min(size, 65536)
-  const tail = await $.fs.read(path, { offset: size - length, length })
-  const cwds = [...tail.matchAll(/"cwd":"((?:[^"\\]|\\.)*)"/g)]
-  const last = cwds.length ? (JSON.parse(`"${cwds[cwds.length - 1]![1]}"`) as string) : undefined
-  const project = last ? projectOf(last) : undefined
-  lastSeen.set(path, { size, project })
-  return project ?? fallback
+  return seen.cwd === undefined ? fallback : projectOf(seen.cwd)
+}
+
+/**
+ * The project of another session's pane. When its files can't be read (moved,
+ * deleted, half written) it keeps its last one, and they are looked for again
+ * at the next refresh, so one pane never holds up the others.
+ */
+async function projectOfPane($: EngineInterface, dir: string, id: string) {
+  let cli: string | undefined
+  try {
+    const path = await sessionFile($, dir, id)
+    const s = path ? (JSON.parse(await $.fs.read(path)) as { cliSessionId?: string; originCwd?: string; cwd?: string }) : undefined
+    cli = s?.cliSessionId
+    const project = s ? await projectOfSession($, s) : undefined
+    lastProject.set(id, project)
+    return project
+  } catch (error) {
+    sessionFiles.delete(id)
+    if (cli) {
+      transcripts.delete(cli)
+    }
+    await $.ui.log(`panes: ${id}: ${String(error)}`, { to: 'debug' })
+    return lastProject.get(id)
+  }
 }
 
 type Pane = { col?: number; row?: number; kind?: string; session_id?: string; is_this_session?: boolean }
@@ -185,22 +241,54 @@ async function liveLayout($: EngineInterface): Promise<Layout | undefined> {
   return text ? (JSON.parse(text) as Layout) : undefined
 }
 
-/** The Claude window's client size in px and its dpi, from Windows. */
+/**
+ * Prints the app window's client width, height and dpi. A process named
+ * `claude` can also be a CLI in a console, or a second copy of the app, so it
+ * looks for the app's own kind of window (Chrome_WidgetWin_*) among the
+ * processes this session runs under, and among every claude.exe only when
+ * there is none. Of several it takes the largest: a pop-out is usually smaller.
+ * It runs in Windows PowerShell 5.1, whose C# is version 5.
+ */
+const WINDOW_SIZE_SCRIPT =
+  "Add-Type -TypeDefinition 'using System;using System.Text;using System.Runtime.InteropServices;public static class CW{" +
+  'delegate bool Each(IntPtr h,IntPtr l);public struct R{public int L,T,Ri,B;}' +
+  '[DllImport("user32.dll")]static extern bool EnumWindows(Each f,IntPtr l);' +
+  '[DllImport("user32.dll")]static extern bool IsWindowVisible(IntPtr h);' +
+  '[DllImport("user32.dll")]static extern uint GetWindowThreadProcessId(IntPtr h,out uint p);' +
+  '[DllImport("user32.dll",CharSet=CharSet.Unicode)]static extern int GetClassName(IntPtr h,StringBuilder s,int n);' +
+  '[DllImport("user32.dll")]static extern IntPtr SetThreadDpiAwarenessContext(IntPtr c);' +
+  '[DllImport("user32.dll")]static extern bool GetClientRect(IntPtr h,out R r);' +
+  '[DllImport("user32.dll")]static extern uint GetDpiForWindow(IntPtr h);' +
+  'public static string Size(int[] pids){SetThreadDpiAwarenessContext(new IntPtr(-4));string best="";long most=0;' +
+  'EnumWindows((h,l)=>{uint p;GetWindowThreadProcessId(h,out p);' +
+  'if(!IsWindowVisible(h)||Array.IndexOf(pids,(int)p)<0)return true;' +
+  'var c=new StringBuilder(64);GetClassName(h,c,64);if(!c.ToString().StartsWith("Chrome_WidgetWin_"))return true;' +
+  'R r;GetClientRect(h,out r);long area=(long)r.Ri*r.B;' +
+  'if(area>most){most=area;best=r.Ri+" "+r.B+" "+GetDpiForWindow(h);}return true;},IntPtr.Zero);return best;}' +
+  "}';" +
+  '$all=@{};Get-CimInstance Win32_Process|ForEach-Object{$all[[int]$_.ProcessId]=$_};' +
+  '$up=@();$p=$all[$PID];while($p -and $up.Count -lt 32){$up+=[int]$p.ProcessId;$p=$all[[int]$p.ParentProcessId]};' +
+  '$size=[CW]::Size([int[]]$up);' +
+  "if(!$size){$size=[CW]::Size([int[]]@($all.Values|Where-Object{$_.Name -eq 'claude.exe'}|ForEach-Object{[int]$_.ProcessId}))};" +
+  '$size'
+
+/** The app window's client size in px and its dpi, from Windows. */
 async function readWindowSize($: EngineInterface) {
-  const script =
-    "Add-Type -TypeDefinition 'using System;using System.Runtime.InteropServices;public static class CW{" +
-    '[DllImport("user32.dll")]public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr c);' +
-    '[DllImport("user32.dll")]public static extern bool GetClientRect(IntPtr h,out R r);' +
-    '[DllImport("user32.dll")]public static extern uint GetDpiForWindow(IntPtr h);' +
-    "public struct R{public int L,T,Ri,B;}}';" +
-    '[CW]::SetThreadDpiAwarenessContext([IntPtr]::new(-4))|Out-Null;' +
-    '$p=Get-Process -Name claude|Where-Object{$_.MainWindowHandle -ne 0}|Select-Object -First 1;' +
-    '$r=New-Object CW+R;[CW]::GetClientRect($p.MainWindowHandle,[ref]$r)|Out-Null;' +
-    '"$($r.Ri) $($r.B) $([CW]::GetDpiForWindow($p.MainWindowHandle))"'
-  const { exitCode, stdout } = await $.process.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', script])
+  const { exitCode, stdout } = await $.process.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', WINDOW_SIZE_SCRIPT])
   const [w, h, dpi] = stdout.trim().split(/\s+/).map(Number)
   if (exitCode === 0 && w! > 100 && h! > 100 && dpi! > 0) {
     windowPx = { w: w!, h: h!, dpi: dpi! }
+  }
+}
+
+/** Draws the backdrop again when its layout or a color has changed. */
+function paint($: EngineInterface, next: Vals, colors: (string | undefined)[]) {
+  const key = JSON.stringify({ next, colors })
+  if (key !== shown) {
+    shown = key
+    vals = next
+    still = stillOf(colors)
+    $.ui.invalidate('ui.render')
   }
 }
 
@@ -211,9 +299,18 @@ async function refresh($: EngineInterface) {
     if (!(await panesAreOn($))) return
     const layout = await liveLayout($)
     const window = layout?.main_window
-    // Only the primary session's backdrop shows, so the others leave the work to it.
-    if (!window?.panes?.length || !layout?.this_session?.shown_in?.startsWith('the main pane')) return
-    const dir = await appDir($)
+    const shownIn = layout?.this_session?.shown_in
+    if (!shownIn) return
+    if (!shownIn.startsWith('the main pane')) {
+      // In a pop-out window the backdrop is this session's own: one pane, no sidebar.
+      // In a split pane it doesn't show, and the primary session paints this pane.
+      const project = await projectNow($)
+      const color = project ? colorFor(await colorsOf($), project) : undefined
+      paint($, { s: 0, t: 0, rows: 0, split: 0.5, c1: ABSENT, c2: ABSENT, c3: ABSENT }, [color])
+      return
+    }
+    if (!window?.panes?.length) return
+    const dir = await appDir($, window.panes.flatMap(p => (p.session_id ? [p.session_id] : [])))
     if (!dir) return
 
     // Columns of panes, top then bottom.
@@ -264,9 +361,7 @@ async function refresh($: EngineInterface) {
         if (pane?.kind === 'session' && pane.is_this_session) {
           project = await projectNow($)
         } else if (pane?.kind === 'session' && pane.session_id) {
-          const path = await sessionFile($, dir, pane.session_id)
-          const s = path ? (JSON.parse(await $.fs.read(path)) as { cliSessionId?: string; originCwd?: string; cwd?: string }) : undefined
-          project = s ? await projectOfSession($, s) : undefined
+          project = await projectOfPane($, dir, pane.session_id)
         }
         colors.push(project ? colorFor(projectColors, project) : undefined)
       }
@@ -281,13 +376,7 @@ async function refresh($: EngineInterface) {
       c2: edge(2),
       c3: edge(3),
     }
-    const key = JSON.stringify({ next, colors })
-    if (key !== shown) {
-      shown = key
-      vals = next
-      still = stillOf(colors)
-      $.ui.invalidate('ui.render')
-    }
+    paint($, next, colors)
   } catch (error) {
     // To the debug log alone: with no option the line lands in the transcript.
     await $.ui.log(`panes: ${String(error)}`, { to: 'debug' })

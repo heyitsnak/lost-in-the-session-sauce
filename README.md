@@ -109,13 +109,13 @@ lost-in-the-session-sauce is a mod: TypeScript that Claude Code loads and runs i
 **With `/panes on`.** The desktop app draws one backdrop for the whole window, from the session in the first pane. So that session paints every pane, and every 1.5 s, while it is the first pane, it:
 
 - calls the desktop app's own window tool, `get_window_layout`, for the panes, the session in each, and whether the sidebar is collapsed;
-- reads the app's saved pane layout (`claude_desktop_config.json`: the row split and column widths) and its saved sidebar width (`config.json`), under `%LOCALAPPDATA%\Claude-Data`;
+- reads the app's saved pane layout (`claude_desktop_config.json`: the row split and column widths) and its saved sidebar width (`config.json`), under `%LOCALAPPDATA%\Claude-Data` or `%APPDATA%\Claude`;
 - reads each pane's session record there for its folder, and the last 64 KB of that session's transcript under `~/.claude/projects` for the folder it is in now, which it reads only for the `cwd` field;
-- runs a short PowerShell command that reads the Claude window's size and DPI from Windows, only when the window, the sidebar or the panes change, and at most every 30 s otherwise.
+- runs a short PowerShell command that finds the Claude window among the running processes (their ids, parents and names) and reads its size and DPI from Windows, only when the window, the sidebar or the panes change, and at most every 30 s otherwise.
 
-The other sessions only check whether they are the first pane. Nothing of this leaves your machine, and `/panes off` stops it in every session.
+The other sessions only check where they show, and set their own project's color for a pop-out window. Sessions outside the desktop app do none of this. Nothing of this leaves your machine, and `/panes off` stops it in every session.
 
-**What it reads:** the session's folder and git repository (to name the project), how full the context is (for the band's meter), Claude Code's version (to know whether the critter can be drawn), the prompts you submit (see the notebook above), its own `.claude-plugin/plugin.json` (so `/refresh-color` can say which version is on disk), and two environment variables: `CLAUDE_CODE_PLUGIN_DIR_WATCH`, only so `/refresh-color` can say whether a saved edit reloads it, and `CLAUDE_CODE_REMOTE`, only to tell a cloud session. It reads no keys, tokens or other settings.
+**What it reads:** the session's folder and git repository (to name the project), how full the context is (for the band's meter), Claude Code's version (to know whether the critter can be drawn), the prompts you submit (see the notebook above), its own `.claude-plugin/plugin.json` (so `/refresh-color` can say which version is on disk), and two environment variables: `CLAUDE_CODE_PLUGIN_DIR_WATCH`, only so `/refresh-color` can say whether a saved edit reloads it, and `CLAUDE_CODE_REMOTE`, only to tell a cloud session. For `/panes` it also reads `LOCALAPPDATA`, `APPDATA` and `USERPROFILE`, only to find the folders above. It reads no keys, tokens or other settings.
 
 **What it writes:** its own storage on your machine (project colors, critters, the notebook, your `/look`, `/critter haiku` and `/critter narrow` choices) and the session's theme.
 
@@ -134,6 +134,7 @@ Nothing else from your prompts, Claude's replies, tool output or files is sent. 
 | Hook | What it does | What it changes |
 | --- | --- | --- |
 | `session.start` | Picks the project's color, sets the look, adds the commands and the tool, and with `/panes on` starts the panes' 1.5 s check | The session's theme |
+| `session.attach` | When the desktop app joins the session, sets the look again and, with `/panes on`, starts the same check | The session's theme |
 | `prompt.submit` | Same as above if the session moved folders. Reads the prompt text for typos and short quotes (see the notebook above) | Nothing in the prompt: it goes through as typed, and a failure never holds it up |
 | `ui.render` `AbovePrompt` | Draws the band and context meter | The space above the prompt |
 | `ui.render` `BesidePrompt` | Draws the critter and its bubble | The space beside the message box |
@@ -155,7 +156,7 @@ It needs no other plugin.
 - **The typo finder is small on purpose.** It misses typos two slips away and words under five letters, and now and then it laughs at a real word it does not know. A word you type twice becomes the project's own and is left alone.
 - **No critter in cloud sessions.** A cloud session's page loads no mod's surface modules, so the critter and its bubble can't draw there; the mod leaves the spot empty. The band, the look and the commands still work. Use the desktop app or the terminal for the critter.
 - WSL sessions have their own `~/.claude`, so they need the mod installed inside WSL and keep their own colors and critters.
-- **`/panes`: one backdrop a window.** The app draws the first pane's session's backdrop under every pane, so that session's look must be on (`/look on`). A pop-out window has its own.
+- **`/panes`: one backdrop a window.** The app draws the first pane's session's backdrop under every pane, so that session's look must be on (`/look on`). A pop-out window has its own, in its session's color. If a pop-out is larger than the main window, the borders in the main window can be off, since the largest window is the one measured.
 - **`/panes` is for the desktop app on Windows**, up to 4 columns of 2 panes. It assumes the app's own title bar (45 px at 100%) and reads the sidebar's width as the app last saved it, so a sidebar dragged wider shows after the app saves it. A pane outside a project, or a session in a folder that is not under `GitHub`, `dev` or a worktree, stays neutral.
 
 ## For developers

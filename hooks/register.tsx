@@ -38,6 +38,14 @@ export const register: Register = on => {
     return next(e)
   })
 
+  // The desktop app can join after the start: /panes, which needs it, starts then.
+  on('session.attach', { surface: 'desktop' }, async ($, e, next) => {
+    const joined = await next(e)
+    await showLook($).catch(() => undefined)
+    await startPanes($).catch(() => undefined)
+    return joined
+  })
+
   // A session can move folders mid-way: claim the new project's color, show
   // its look, and offer what the start could not register.
   on('prompt.submit', async ($, e, next) => {

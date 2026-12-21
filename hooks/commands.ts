@@ -2,7 +2,7 @@ import type { CommandSpec, EngineInterface, On } from 'claude-code'
 
 import { forgetShown, lookIsOn, setLook, showLook } from './look'
 import { haikuIsOn, narrowOf, setHaiku, setNarrow } from './beside'
-import { panesAreOn, panesCanRun, setPanes, startPanes } from './panes'
+import { appDirs, panesAreOn, panesCanRun, setPanes, startPanes } from './panes'
 import { forget, memoryOf } from './pet/memory'
 import { hatch, petOf, registryOf, setHat, STRAY, unhatch } from './pet/seed'
 import { HAT_IDS } from './pet/species'
@@ -227,7 +227,9 @@ async function panesCommand($: EngineInterface, args: string) {
     return said(`/panes on or /panes off.\n${PANES_ABOUT}`)
   }
   const others = word === '' ? '' : ' Other open sessions follow at their next message.'
-  return said(`Panes ${(await panesAreOn($)) ? 'on' : 'off'}, for every session.${others}\n${PANES_ABOUT}`)
+  const missing = word === 'on' && (await appDirs($)).length === 0
+  const problem = missing ? "\nBut the app's data folder was not found, so split panes stay neutral on this machine." : ''
+  return said(`Panes ${(await panesAreOn($)) ? 'on' : 'off'}, for every session.${others}${problem}\n${PANES_ABOUT}`)
 }
 
 const about = (pet: Pet) => `${pet.name} the ${pet.species} (${pet.eyes} eyes, ${pet.hat === 'none' ? 'no hat' : pet.hat})`
