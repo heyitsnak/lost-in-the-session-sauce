@@ -37,7 +37,7 @@ async function run($: any, command: string, args = '') {
   return String(ran?.text)
 }
 
-test('a project session sets its look in its color, with no backdrop', async ($, on) => {
+test('a project session sets its look in its color, with no backdrop until /panes on', async ($, on) => {
   const themes = harbor(on)
 
   await $.session.start({ cwd: 'C:\\GitHub\\harbor', surface: 'desktop', isInteractive: true })
@@ -261,4 +261,36 @@ test('a build that refuses the look still starts the session', async ($, on) => 
 
   await $.session.start({ cwd: 'C:\\GitHub\\harbor', surface: 'desktop', isInteractive: true })
   expect(await run($, 'sauce')).toContain('Look:    on')
+})
+
+test('/panes on adds the backdrop to the look and asks the app for its layout; /panes off takes it away', async ($, on) => {
+  const themes = harbor(on, 'C:\\GitHub\\harbor', {}, { LOCALAPPDATA: 'C:\\Users\\someone\\AppData\\Local' })
+  // The app's window tool: this session in a split pane, so it leaves the painting to the first pane's session.
+  const layouts: string[] = []
+  on('mcp.call', (_, e) => {
+    layouts.push(`${e.server} ${e.tool}`)
+    const text = JSON.stringify({ main_window: { panes: [{ col: 0, row: 0, kind: 'session' }] }, this_session: { shown_in: 'split pane 1' } })
+    return { value: { content: [{ type: 'text', text }] } } as any
+  })
+  await $.session.start({ cwd: 'C:\\GitHub\\harbor', surface: 'desktop', isInteractive: true })
+  expect((themes.at(-1) as any).backdrop).toBeUndefined()
+  expect(layouts).toHaveLength(0) // off: nothing is read
+
+  expect(await run($, 'panes', 'on')).toContain('Panes on, for every session')
+  expect((themes.at(-1) as any).backdrop).toEqual({ scene: 'panes' })
+  expect((themes.at(-1) as any).colors.label).toBe('HARBOR') // the rest of the look stays
+  expect(layouts).toEqual(['ccd_window get_window_layout'])
+  expect(await run($, 'sauce')).toContain('Panes:   on')
+
+  expect(await run($, 'panes', 'off')).toContain('Panes off')
+  expect((themes.at(-1) as any).backdrop).toBeUndefined()
+})
+
+test('/panes on is for Windows only: elsewhere it says so and changes nothing', async ($, on) => {
+  const themes = harbor(on, 'C:\\GitHub\\harbor')
+  await $.session.start({ cwd: 'C:\\GitHub\\harbor', surface: 'desktop', isInteractive: true })
+
+  expect(await run($, 'panes', 'on')).toContain('Windows only')
+  expect(themes).toHaveLength(1)
+  expect(await run($, 'sauce')).toContain('Panes:   off')
 })

@@ -4,6 +4,7 @@ import { band } from './band'
 import { beside, checkSupport, heardPrompt } from './beside'
 import { commands, commandsLeft, noteLoad, offerCommands } from './commands'
 import { showLook } from './look'
+import { panes, startPanes } from './panes'
 import { claim } from './project'
 import { rail } from './rail'
 import { offerTool, tool } from './tool'
@@ -16,6 +17,7 @@ import { offerTool, tool } from './tool'
 //   band.tsx       the band above the prompt, with the context meter
 //   rail.tsx       the rail down Claude's replies and tool rows
 //   look.ts        the session's theme: message tint, tool cards, the project's chord
+//   panes.tsx      /panes: each split pane's own color behind it (panes-shader.ts draws it)
 //   commands.ts    /look, /next-color, /project-color, /sauce, /refresh-color
 //   tool.ts        set_project_color, how Claude changes a project's color
 
@@ -27,6 +29,7 @@ export const register: Register = on => {
     await noteLoad($).catch(() => undefined)
     await claim($).catch(() => undefined)
     await showLook($).catch(() => undefined)
+    await startPanes($).catch(() => undefined)
     await checkSupport($).catch(() => undefined)
     $.ui.invalidate('ui.render') // a reload redraws the band with the new code
     await offerCommands($, false).catch(() => undefined)
@@ -40,6 +43,7 @@ export const register: Register = on => {
   on('prompt.submit', async ($, e, next) => {
     await claim($).catch(() => undefined)
     await showLook($).catch(() => undefined)
+    await startPanes($).catch(() => undefined)
     await heardPrompt($, e.text).catch(() => undefined)
     if (commandsLeft()) {
       await offerCommands($, true).catch(() => undefined)
@@ -57,6 +61,7 @@ export const register: Register = on => {
     // A build that does not know the critter's spot keeps the band, the rail and the look.
   }
   rail(on)
+  panes(on)
   commands(on)
   tool(on)
 }

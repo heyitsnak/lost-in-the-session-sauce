@@ -1,15 +1,16 @@
 import type { EngineInterface, ThemeColors, ThemeSetArgs, ThemeSound, ThemeStyle } from 'claude-code'
 
 import { shade, tint } from './paint'
+import { panesBackdrop } from './panes'
 import { type Here, here, mapOf, PALETTE } from './project'
 
 // The look, all in the project's color, set as the session's theme:
-//   colors  your messages' bubble tinted with it
-//   style   a strip of it down your messages' right edge; tool rows in a card bordered with it
-//   sound   the project's own chord when a turn is done or Claude waits on you
-//           (silent until the speaker in the session's title bar is on)
-// On for every project; /look off turns it off for one. There is no backdrop
-// (removed in 0.14.0).
+//   colors    your messages' bubble tinted with it
+//   style     a strip of it down your messages' right edge; tool rows in a card bordered with it
+//   sound     the project's own chord when a turn is done or Claude waits on you
+//             (silent until the speaker in the session's title bar is on)
+//   backdrop  only after /panes on: each split pane's own color behind it (panes.tsx)
+// On for every project; /look off turns it off for one.
 
 const KEY = 'looksOff'
 /** Sessions outside a project share one switch, under this key. */
@@ -119,7 +120,8 @@ export async function showLook($: EngineInterface) {
     shown = 'off'
     return
   }
-  const look = lookFor(p)
+  const backdrop = await panesBackdrop($).catch(() => undefined)
+  const look: ThemeSetArgs = backdrop ? { ...lookFor(p), backdrop } : lookFor(p)
   const key = JSON.stringify(look)
   if (key === shown) {
     return
