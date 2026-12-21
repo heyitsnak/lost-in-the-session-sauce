@@ -143,14 +143,15 @@ async function laugh($: EngineInterface, project: string | undefined, pet: Pet, 
   say($, pet, line ?? `'${typo.word}'? you meant '${typo.meant}'. heh.`)
 }
 
-/** Says back something the developer typed earlier, with a word of its own. */
+/** Quotes a snippet the developer typed earlier, out of context. Never says it remembers. */
 async function recall($: EngineInterface, pet: Pet, quote: string) {
   const line = await written(
     $,
     pet,
-    `Earlier the developer typed: '${quote}'. Say it back to them in character: quote a few of their words in single quotes and add a short remark.`,
+    `Here is a snippet of something a developer typed: '${quote}'. Quote a few of its words in single quotes, out of context, ` +
+      'like a line from a film, and add a short remark in character. Never say you remember, heard, noted or kept it.',
   ).catch(() => undefined)
-  say($, pet, line ?? `'${quote}'. I remember that.`)
+  say($, pet, line ?? `'${quote}'`)
 }
 
 /**
