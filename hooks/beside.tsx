@@ -9,7 +9,7 @@ import type { Typo } from './pet/typos'
 import type { SpriteProps } from './pet/sprite'
 import { critterFrames, eggFaces, eggFrames, faceFrames, HEIGHT, WIDTH } from './pet/species'
 import { ABOUT, bubbleRows, line, noise, noisesOf } from './pet/voice'
-import { here } from './project'
+import { here, isCloud } from './project'
 
 // The project's critter, in the spot beside the message box (new in 2.1.331):
 // an egg in the project's color until it is hatched, then the critter.
@@ -51,11 +51,6 @@ export async function haikuIsOn($: EngineInterface) {
 
 export async function setHaiku($: EngineInterface, isOn: boolean) {
   await $.store.set(HAIKU, isOn)
-}
-
-/** Whether this session runs in a cloud container, whose page loads no surface modules: the critter steps aside there. */
-async function inCloud($: EngineInterface) {
-  return (await $.env.get('CLAUDE_CODE_REMOTE').catch(() => undefined)) === 'true'
 }
 
 // The critter's spot beside the prompt arrived in this build of Claude Code.
@@ -183,7 +178,7 @@ export async function heardPrompt($: EngineInterface, text: string) {
 export function beside(on: On) {
   on('ui.render', { component: 'BesidePrompt' }, async ($, e, next) => {
     const { maxColumns, floatColumns } = e.props
-    if ((e.surface !== 'desktop' && e.surface !== 'terminal') || (await inCloud($))) {
+    if ((e.surface !== 'desktop' && e.surface !== 'terminal') || (await isCloud($))) {
       return next(e)
     }
     const isInRow = maxColumns >= WIDTH

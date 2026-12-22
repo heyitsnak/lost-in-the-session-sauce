@@ -246,6 +246,83 @@ test('a new color sets the look again in it, and each project has its own chord'
   expect(look.sound.cues.done.layers[0].notes).not.toEqual(green)
 })
 
+// A project page's chat: a cloud session in a folder that names no project.
+const CLOUD = { CLAUDE_CODE_REMOTE: 'true' }
+const CHAT = { cwd: '/home/user', surface: 'desktop', isInteractive: true } as const
+
+function projectChat(on: On, answer: unknown, tools = ['Projects']) {
+  const asked: unknown[] = []
+  on('session.repo', () => ({ value: null }))
+  on('session.id', () => ({ value: 'chat-1' }))
+  on('prompt.submit', (_, e) => ({ text: e.text }) as any)
+  on('tool.list', () => ({ value: tools.map(name => ({ name })) }) as any)
+  on('tool.call', { tool: 'Projects' }, (_, e) => {
+    asked.push((e as any).method)
+    return answer as any
+  })
+  const themes = harbor(on, '/home/user', {}, CLOUD) as any[] // last: it answers every other tool call
+  return { themes, asked }
+}
+
+// The chat's name is looked up on the side: a few commands later it is there.
+async function settle($: any) {
+  for (let i = 0; i < 5; i += 1) await run($, 'sauce')
+}
+
+test('a project page\'s chat takes its project\'s name and color: the band, the rail and the messages', async ($, on) => {
+  const { themes, asked } = projectChat(on, { result: { method: 'project_info', name: 'Shop Floor', instructions: 'secret' } })
+  await $.session.start(CHAT)
+  await settle($)
+  expect(await run($, 'sauce')).toContain('Project: shop floor')
+  const look = themes.at(-1)
+  expect(look.colors.label).toBe('SHOP FLOOR')
+  const color = look.style.UserMessage.shadow.color
+  expect(color).not.toBe('#6B7280')
+
+  const band = await $.ui.mount({ plugin: PLUGIN, surface: 'desktop', component: 'AbovePrompt', props: { hasSurvey: false } } as any)
+  const svg = await band.find({ type: 'Svg' })
+  expect(String(svg?.props.source)).toContain('SHOP FLOOR')
+  expect(String(svg?.props.source)).toContain(color)
+  await band.unmount()
+
+  await $.prompt.submit({ text: 'hello' } as any)
+  await settle($)
+  expect(asked).toEqual(['project_info']) // asked once
+})
+
+test('a chat whose project is not found says why, and takes a name by hand', async ($, on) => {
+  const { themes, asked } = projectChat(on, {}, ['Read'])
+  await $.session.start(CHAT)
+  await settle($)
+  expect(asked).toEqual([])
+  expect(await run($, 'sauce')).toContain('Project: none (this chat has no Projects tool')
+  expect(await run($, 'sauce', 'project Shop  Floor')).toContain('Project: shop floor\n')
+  expect(themes.at(-1).colors.label).toBe('SHOP FLOOR')
+  expect(await run($, 'sauce', 'project none')).toContain('Project: none')
+})
+
+test('a refused Projects tool leaves the chat as it was', async ($, on) => {
+  projectChat(on, { deny: 'no' })
+  await $.session.start(CHAT)
+  await settle($)
+  expect(await run($, 'sauce')).toContain('Project: none (the Projects tool gave no name')
+})
+
+test('a session on this machine never asks the Projects tool', async ($, on) => {
+  const asked: unknown[] = []
+  on('session.repo', () => ({ value: null }))
+  on('tool.list', () => ({ value: [{ name: 'Projects' }] }) as any)
+  on('tool.call', { tool: 'Projects' }, () => {
+    asked.push(1)
+    return { result: { name: 'x' } } as any
+  })
+  harbor(on, 'C:\\Temp')
+  await $.session.start({ cwd: 'C:\\Temp', surface: 'desktop', isInteractive: true })
+  await settle($)
+  expect(asked).toEqual([])
+  expect(await run($, 'sauce')).toContain('Project: none\n')
+})
+
 test('a build that refuses the look still starts the session', async ($, on) => {
   mock.store(on, {})
   mock.env(on, {})

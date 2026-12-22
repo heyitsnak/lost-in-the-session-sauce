@@ -1,6 +1,8 @@
 import type { EngineInterface } from 'claude-code'
 
+import { foundProject, givenProject } from './chat'
 import { distance } from './paint'
+import { hash } from './pet/random'
 
 // Which project a session is in, and its color. Colors live in each person's
 // own store (across sessions), never in this file. A project with no color
@@ -137,19 +139,29 @@ export function nextColor(colors: ProjectMap, project: string): { color: string;
   return { color, sharedWith: owner(color) }
 }
 
+/** Whether this is a cloud session. Its store starts empty and ends with its machine. */
+export async function isCloud($: EngineInterface) {
+  return (await $.env.get('CLAUDE_CODE_REMOTE').catch(() => undefined)) === 'true'
+}
+
 /**
- * The session's project: the path rule above first, so a GitHub/ or dev/ folder and Claude's own
- * worktrees name it as before. Any other folder inside a git repository is that repository's
- * project, by its folder name (the main working tree's, for a worktree). Else none.
+ * The session's project: the name the person gave this chat (/sauce project) first, then the path
+ * rule above, so a GitHub/ or dev/ folder and Claude's own worktrees name it as before. Any other folder inside a git repository is that repository's
+ * project, by its folder name (the main working tree's, for a worktree). Else the project a cloud
+ * chat belongs to (chat.ts). Else none.
  */
 export async function projectNow($: EngineInterface): Promise<string | undefined> {
+  const given = await givenProject($).catch(() => undefined)
+  if (given !== undefined) {
+    return given
+  }
   const byPath = projectOf(await $.session.cwd())
   if (byPath !== undefined) {
     return byPath
   }
   const repo = await $.session.repo().catch(() => null)
   const name = repo?.root.split(/[\\/]/).filter(Boolean).pop()
-  return name?.toLowerCase()
+  return name?.toLowerCase() ?? foundProject()
 }
 
 /** This session's project (undefined outside one), its name as drawn, and its color. */
@@ -159,6 +171,17 @@ export async function here($: EngineInterface): Promise<Here> {
   const project = await projectNow($)
   const color = project ? colorFor(await colorsOf($), project) : GRAY
   return { project, name: (project ?? 'no project').toUpperCase(), color }
+}
+
+/**
+ * A project's first color. In a cloud session, whose store knows no other
+ * project, it comes from the name: the first free one would be the same green
+ * for every project, and this one is the same each time.
+ */
+async function firstColor($: EngineInterface, colors: ProjectMap, project: string) {
+  const own = PALETTE[hash(project) % PALETTE.length]!
+  const isFree = !Object.values(colors).some(c => c.toUpperCase() === own)
+  return isFree && (await isCloud($)) ? own : colorFor(colors, project)
 }
 
 /** Saves this session's project's color if it has none yet. */
@@ -172,7 +195,7 @@ export async function claim($: EngineInterface) {
   if (colors[project]) {
     return
   }
-  await saveColors($, { ...colors, [project]: colorFor(colors, project) })
+  await saveColors($, { ...colors, [project]: await firstColor($, colors, project) })
   $.ui.invalidate('ui.render')
 }
 

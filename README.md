@@ -45,7 +45,7 @@ The same mod in another project: a violet band and that project's own critter, g
 
 Your own messages take the project's color too.
 
-The first time a project opens it takes the next palette color no other project uses, so every project looks different. There are thirty colors; after that they repeat. Colors are saved in the mod's own storage on your machine.
+The first time a project opens on your machine it takes the next palette color no other project uses, so every project looks different. There are thirty colors; after that they repeat. Colors are saved in the mod's own storage on your machine.
 
 ## The critter
 
@@ -97,6 +97,7 @@ They run with no Claude turn, even mid-turn. Their answer is for you alone; Clau
 | `/next-color` | Moves this project to the next free palette color |
 | `/project-color [name\|#RRGGBB\|none]` | Shows the palette, or sets or forgets this project's color |
 | `/sauce` | What this session shows, and these commands |
+| `/sauce project <name>` / `none` | Names this chat's project, for a chat that is in no project folder, or takes the name away |
 | `/refresh-color` | Sets the look again and says which version is running |
 
 You can also ask Claude: "make this project teal", or "set harbor to #F4900C and nimbus to #55ACEE". It uses the mod's `set_project_color` tool.
@@ -105,7 +106,7 @@ You can also ask Claude: "make this project teal", or "set harbor to #F4900C and
 
 lost-in-the-session-sauce is a mod: TypeScript that Claude Code loads and runs inside itself. In short, it draws, it keeps a little state on your machine, and with your opt-in it makes one small Haiku call.
 
-**It runs no commands and no other tools**, unless you turn on `/panes` (below). It starts no shell, program or script, calls no agent and no other tool, and makes no network request of its own. Its one way out is the opt-in Haiku call below.
+**It runs no commands and no other tools**, unless you turn on `/panes` or the chat is a project's (both below). It starts no shell, program or script, calls no agent and no other tool, and makes no network request of its own. Its one way out is the opt-in Haiku call below.
 
 **With `/panes on`.** The desktop app draws one backdrop for the whole window, from the session in the first pane. So that session paints every pane, and every 1.5 s, while it is the first pane, it:
 
@@ -116,9 +117,11 @@ lost-in-the-session-sauce is a mod: TypeScript that Claude Code loads and runs i
 
 The other sessions only check where they show, and set their own project's color for a pop-out window. Sessions outside the desktop app do none of this. Nothing of this leaves your machine, and `/panes off` stops it in every session.
 
+**In a project page's chat.** That chat is a cloud session with no repository, so nothing on its machine names the project. There, and in any cloud session outside a project, the mod asks the session's own `Projects` tool which project it belongs to (`project_info`), at most three times. It uses the name alone and keeps nothing else from the answer. The name is not stored, unless you give one yourself with `/sauce project <name>`.
+
 **What it reads:** the session's folder and git repository (to name the project), how full the context is (for the band's meter), Claude Code's version (to know whether the critter can be drawn), the prompts you submit (see the notebook above), its own `.claude-plugin/plugin.json` (so `/refresh-color` can say which version is on disk), and two environment variables: `CLAUDE_CODE_PLUGIN_DIR_WATCH`, only so `/refresh-color` can say whether a saved edit reloads it, and `CLAUDE_CODE_REMOTE`, only to tell a cloud session. For `/panes` it also reads `LOCALAPPDATA`, `APPDATA` and `USERPROFILE`, only to find the folders above. It reads no keys, tokens or other settings.
 
-**What it writes:** its own storage on your machine (project colors, critters, the notebook, which project a project page is, your `/look`, `/critter haiku` and `/critter narrow` choices) and the session's theme.
+**What it writes:** its own storage on your machine (project colors, critters, the notebook, which project a project page is, the names you gave chats, your `/look`, `/critter haiku` and `/critter narrow` choices) and the session's theme.
 
 **What it sends, and where:** nothing, unless you run `/critter haiku on`. Then each laugh or quote is one call to Claude Haiku through Claude Code, on your account. That call holds:
 
@@ -156,9 +159,10 @@ It needs no other plugin.
 - **Two sessions saving at the same instant** can overwrite each other's notebook entry. It is rare, and costs one quote or one count.
 - **The typo finder is small on purpose.** It misses typos two slips away and words under five letters, and now and then it laughs at a real word it does not know. A word you type twice becomes the project's own and is left alone.
 - **No critter in cloud sessions.** A cloud session's page loads no mod's surface modules, so the critter and its bubble can't draw there; the mod leaves the spot empty. The band, the look and the commands still work. Use the desktop app or the terminal for the critter.
+- **Cloud sessions keep their own colors.** A cloud session can't see the colors saved on your machine, and its storage ends with its machine. So a project's first color there comes from its name: the same each time, but not always the one it has on your computer. `/project-color` changes it until that machine ends. A name given with `/sauce project` lasts as long.
 - WSL sessions have their own `~/.claude`, so they need the mod installed inside WSL and keep their own colors and critters.
 - **`/panes`: one backdrop a window.** The app draws the first pane's session's backdrop under every pane, so that session's look must be on (`/look on`). A pop-out window has its own, in its session's color. If a pop-out is larger than the main window, the borders in the main window can be off, since the largest window is the one measured.
-- **A project page (the app's Projects) gets its pane color only.** It has no session on your machine, so the mod does not run in it: no band, look or critter there. A critter lives in the spot beside a session's message box, and the app gives mods no such spot on a project page. The app does not tell a mod the page's name either, so link it once with `/panes project <name>`. A page you have just opened may need a moment: until the app has saved it, the command says so and changes nothing. A session must be in the main pane, since that session paints: the pane you open from the sidebar, wherever it stands. With a page there instead, no pane has a color.
+- **A project page (the app's Projects) has two halves.** Its chat is a cloud session: if the mod is on there, it draws the band, the rail and your messages in the project's color, but no critter, as in any cloud session. The pane behind it is drawn by a session on your machine, which the app does not tell the page's name, so for `/panes` link it once with `/panes project <name>`. A page you have just opened may need a moment: until the app has saved it, the command says so and changes nothing. A session must be in the main pane, since that session paints: the pane you open from the sidebar, wherever it stands. With a page there instead, no pane has a color.
 - **`/panes` is for the desktop app on Windows**, up to 4 columns of 2 panes. It assumes the app's own title bar (45 px at 100%) and reads the sidebar's width as the app last saved it, so a sidebar dragged wider shows after the app saves it. A pane outside a project, or a session in a folder that is not under `GitHub`, `dev` or a worktree, stays neutral.
 
 ## For developers
@@ -172,6 +176,7 @@ lost-in-the-session-sauce/
 │   ├── register.tsx         wiring only: which part runs on which event
 │   ├── project.ts           which project a session is in, its color, the palette
 │   ├── band.tsx  rail.tsx   the band with its context meter; the rail
+│   ├── chat.ts              the project of a chat in no project folder (a project page's)
 │   ├── look.ts  paint.ts    the session's theme; color math
 │   ├── panes.tsx            /panes: reads the split layout, sends it to the shader
 │   ├── panes-shader.ts      the per-pane backdrop, drawn on the GPU
