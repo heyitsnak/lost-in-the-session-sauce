@@ -284,6 +284,8 @@ function desktopApp(on: On, env: Record<string, string> = WINDOWS) {
     layout: SPLIT as unknown,
     calls: [] as string[],
     isHung: false,
+    cwd: 'C:\\GitHub\\harbor',
+    mtimes: {} as Record<string, number>,
     surfaces: ['desktop'] as ('desktop' | 'terminal')[],
     files: {
       [`${APP}\\claude_desktop_config.json`]: '{}',
@@ -305,7 +307,7 @@ function desktopApp(on: On, env: Record<string, string> = WINDOWS) {
   }
   on('fs.read', (_, e) => ({ value: e.path.endsWith('plugin.json') ? '{ "version": "9.9.9" }' : read(e.path) }) as any)
   on('fs.exists', (_, e) => ({ value: world.files[plain(e.path)] !== undefined }))
-  on('fs.stat', (_, e) => ({ value: { kind: 'file', size: read(e.path).length, mtimeMs: 0 } }) as any)
+  on('fs.stat', (_, e) => ({ value: { kind: 'file', size: read(e.path).length, mtimeMs: world.mtimes[plain(e.path)] ?? 0 } }) as any)
   on('fs.list', (_, e) => {
     const folder = `${plain(e.path)}\\`
     const under = Object.keys(world.files).filter(f => f.startsWith(folder)).map(f => f.slice(folder.length).split('\\'))
@@ -320,7 +322,7 @@ function desktopApp(on: On, env: Record<string, string> = WINDOWS) {
     return { value: { content: [{ type: 'text', text: JSON.stringify(world.layout) }] } } as any
   })
   on('session.surfaces', () => ({ value: world.surfaces }))
-  on('session.cwd', () => ({ value: 'C:\\GitHub\\harbor' }))
+  on('session.cwd', () => ({ value: world.cwd }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.attach', (_, e) => ({ clientId: e.clientId }))
   on('prompt.submit', (_, e) => ({ text: e.text }) as any)
@@ -518,6 +520,95 @@ test('with several project pages open, a link goes to the one not linked yet', a
   await tick()
   const { colors } = await backdrop($)
   expect([colors[2], colors[4]]).toEqual([GREEN, ORANGE])
+})
+
+test('a linked page keeps its color while the app writes its config', async ($, on) => {
+  const { world, tick } = desktopApp(on)
+  openPages(world, ['chan_1'])
+  await $.session.start(START)
+  await run($, 'panes', 'on')
+  await run($, 'panes', 'project nimbus')
+  await tick()
+  world.files[`${APP}\\claude_desktop_config.json`] = '{ "pre' // half written
+  await tick()
+  expect((await backdrop($)).colors[2]).toBe(ORANGE)
+  expect(await run($, 'panes', 'project harbor')).toContain('nothing changed')
+})
+
+test('pages are told apart by their place, not by the order the app lists them in', async ($, on) => {
+  const { world, tick } = desktopApp(on)
+  openPages(world, ['chan_1'])
+  await $.session.start(START)
+  await run($, 'panes', 'on')
+  await run($, 'panes', 'project nimbus')
+  openPages(world, ['chan_1', 'chan_2'])
+  const { panes } = (world.layout as any).main_window
+  ;(world.layout as any).main_window.panes = [panes[0], panes[2], panes[1]]
+  await tick()
+  const { colors } = await backdrop($)
+  expect([colors[2], colors[4]]).toEqual([ORANGE, '#000000'])
+})
+
+test('a page the app has not saved yet is not linked, and leaves the other page as it was', async ($, on) => {
+  const { world, tick } = desktopApp(on)
+  openPages(world, ['chan_1'])
+  await $.session.start(START)
+  await run($, 'panes', 'on')
+  await run($, 'panes', 'project nimbus')
+  ;(world.layout as any).main_window.panes.push({ col: 2, row: 0, kind: 'project' })
+  expect(await run($, 'panes', 'project harbor')).toContain('nothing changed')
+  await tick()
+  const { colors } = await backdrop($)
+  expect([colors[2], colors[4]]).toEqual([ORANGE, '#000000'])
+})
+
+test('with no session id to go by, the app data folder is the one written last', async ($, on) => {
+  const { world } = desktopApp(on)
+  openPages(world, ['chan_1'])
+  const old = `${APP}\\claude_desktop_config.json`
+  const used = `${ROAMING}\\Claude\\claude_desktop_config.json`
+  world.files[used] = world.files[old]!
+  world.files[old] = '{}'
+  world.mtimes = { [old]: 1, [used]: 2 }
+  await $.session.start(START)
+  await run($, 'panes', 'on')
+  expect(await run($, 'panes', 'project nimbus')).toContain('is nimbus now')
+})
+
+test('unlinking a page frees the color a mistyped name took, but never a project\'s own', async ($, on) => {
+  const { world } = desktopApp(on)
+  openPages(world, ['chan_1'])
+  await $.session.start(START)
+  await run($, 'panes', 'on')
+  await run($, 'panes', 'project nimbsu')
+  expect(await run($, 'project-color')).toContain('nimbsu')
+  await run($, 'panes', 'project nimbus') // a new link frees it too
+  expect(await run($, 'project-color')).not.toContain('nimbsu')
+  await run($, 'panes', 'project none')
+  expect(await run($, 'project-color')).toContain('nimbus')
+})
+
+test('a color a page took stays once a session of that project has opened', async ($, on) => {
+  const { world } = desktopApp(on)
+  openPages(world, ['chan_1'])
+  await $.session.start(START)
+  await run($, 'panes', 'on')
+  await run($, 'panes', 'project tidal')
+  world.cwd = 'C:\\GitHub\\tidal'
+  await $.prompt.submit({ text: 'hello' } as any)
+  await run($, 'panes', 'project none')
+  world.cwd = 'C:\\GitHub\\harbor'
+  expect(await run($, 'project-color')).toContain('tidal')
+})
+
+test('/panes project gives up on a window tool that never answers', async ($, on) => {
+  const { world, clock } = desktopApp(on)
+  await $.session.start(START)
+  world.isHung = true
+  await run($, 'panes', 'on')
+  const answer = run($, 'panes', 'project nimbus')
+  await clock.advance(3000)
+  expect(await answer).toContain('did not answer')
 })
 
 test('/panes starts when the desktop app joins after the session has started', async ($, on) => {

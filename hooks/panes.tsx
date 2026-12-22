@@ -1,6 +1,6 @@
 import type { EngineInterface, On, Timer } from 'claude-code'
 
-import { colorFor, colorsOf, mapOf, projectNow, projectOf, saveColors, swatch } from './project'
+import { colorFor, colorsOf, lendColor, mapOf, projectNow, projectOf, returnColor, swatch } from './project'
 
 // /panes: each split pane's own project color, behind it, in the desktop app.
 //
@@ -57,6 +57,10 @@ const lastSeen = new Map<string, { size: number; cwd: string | undefined }>()
 const lastProject = new Map<string, string | undefined>()
 /** The app's data folder, once one is known to hold a session of this window. */
 let knownDir: string | undefined
+/** The pane store as last read whole, and its folder: what a refresh keeps while the file can't be read. */
+let lastStore: { dir: string; store: PaneStore | undefined } | undefined
+/** How long /panes project waits for the app's window tool, in ms. */
+const LAYOUT_WAIT = 3000
 
 export async function panesAreOn($: EngineInterface) {
   return (await $.store.get(KEY)) === 'on'
@@ -131,7 +135,11 @@ export async function appDirs($: EngineInterface) {
   return found
 }
 
-/** The running app's data folder: the one with a record of a session in this window, else the first. */
+/**
+ * The running app's data folder: the one with a record of a session in this
+ * window. With no session to go by (one session beside project pages may come
+ * without an id), the one whose config the app wrote last.
+ */
 async function appDir($: EngineInterface, ids: string[]) {
   if (knownDir) {
     return knownDir
@@ -145,7 +153,14 @@ async function appDir($: EngineInterface, ids: string[]) {
       }
     }
   }
-  return dirs[0]
+  let newest: { dir: string; at: number } | undefined
+  for (const dir of dirs) {
+    const at = await $.fs.stat(`${dir}\\claude_desktop_config.json`).then(s => s.mtimeMs, () => 0)
+    if (newest === undefined || at > newest.at) {
+      newest = { dir, at }
+    }
+  }
+  return newest?.dir
 }
 
 /** A desktop session's record (its folders and CLI session id), found once by its id. */
@@ -240,7 +255,7 @@ type Layout = { main_window?: { sidebar_collapsed?: boolean; panes?: Pane[] }; t
 type PaneStore = {
   rowSplit?: number
   colWeightsByMode?: { code?: unknown[] }
-  extraPanesByMode?: { code?: { ref?: { kind?: string; id?: string } }[] }
+  extraPanesByMode?: { code?: { ref?: { kind?: string; id?: string }; pos?: { col?: number; row?: number } }[] }
 }
 
 /** The app's saved split view: the row split, the column widths, and what every pane after the first holds. */
@@ -249,25 +264,62 @@ async function paneStore($: EngineInterface, dir: string): Promise<PaneStore | u
   return config?.preferences?.epitaxyPrefs?.['desktop-frame.paneStore.v1']?.state
 }
 
-/** The id of the project page in the window's pane `index`: the store lists the panes after the first, in order. */
-function pageId(store: PaneStore | undefined, index: number) {
-  const ref = store?.extraPanesByMode?.code?.[index - 1]?.ref
-  return ref?.kind === 'epitaxy-project' ? ref.id : undefined
+/**
+ * The project page id in each of the window's panes, in their order; undefined
+ * for any other pane, and for a page the app has not saved yet. A pane is matched
+ * by its place, since the live layout and the store can list panes in different
+ * orders. One with no match there goes by the store's order, which leaves out the
+ * first pane. No id is given to two panes.
+ */
+function pageIds(store: PaneStore | undefined, panes: readonly Pane[]) {
+  const saved = store?.extraPanesByMode?.code ?? []
+  const used = new Set<unknown>()
+  const ids: (string | undefined)[] = panes.map(() => undefined)
+  const take = (i: number, entry: (typeof saved)[number] | undefined) => {
+    const id = entry?.ref?.kind === 'epitaxy-project' ? entry.ref.id : undefined
+    if (id !== undefined && !used.has(id)) {
+      used.add(id)
+      ids[i] = id
+    }
+  }
+  panes.forEach((pane, i) => {
+    if (pane.kind === 'project') {
+      take(i, saved.find(e => e.pos !== undefined && e.pos.col === (pane.col ?? 0) && (e.pos.row ?? 0) === (pane.row ?? 0)))
+    }
+  })
+  panes.forEach((pane, i) => {
+    if (pane.kind === 'project' && ids[i] === undefined) {
+      take(i, saved[i - 1])
+    }
+  })
+  return ids
 }
 
 /**
  * Links the project page open in split view to a project, so its pane takes that
  * project's color ("none" unlinks it). With several open it takes the one not
  * linked yet. A name no project here has is a new project: it takes the next
- * free color. Answers with what it did.
+ * free color, and gives it back when its last page is unlinked before a session
+ * of that project has opened. Answers with what it did, and changes nothing while
+ * the app's answer or its saved panes are not complete.
  */
 export async function linkPage($: EngineInterface, name: string) {
-  const panes = (await liveLayout($))?.main_window?.panes ?? []
+  const layout = await Promise.race([liveLayout($), $.clock.sleep(LAYOUT_WAIT).then(() => 'late' as const)])
+  if (layout === 'late') {
+    return 'The desktop app did not answer, so nothing changed. Run this again in a moment.'
+  }
+  const panes = layout?.main_window?.panes ?? []
   const dir = await appDir($, panes.flatMap(p => (p.session_id ? [p.session_id] : [])))
-  const store = dir ? await paneStore($, dir) : undefined
-  const open = panes.flatMap((p, i) => (p.kind === 'project' ? [pageId(store, i)] : [])).filter(id => id !== undefined)
-  if (open.length === 0) {
+  const store = dir ? await paneStore($, dir).catch(() => undefined) : undefined
+  const ids = pageIds(store, panes)
+  // The store leaves out the first pane, so a page there never gets an id.
+  const beside = panes.flatMap((p, i) => (p.kind === 'project' && (i > 0 || ids[i] !== undefined) ? [ids[i]] : []))
+  if (beside.length === 0) {
     return 'No project page is open beside a session. Open one in split view beside a session, then run this again.'
+  }
+  const open = beside.filter(id => id !== undefined)
+  if (open.length < beside.length) {
+    return 'The app has not saved its open panes yet, so nothing changed. Run this again in a moment.'
   }
   const pages = await mapOf($, PAGES)
   const fresh = open.filter(id => !pages[id])
@@ -275,17 +327,23 @@ export async function linkPage($: EngineInterface, name: string) {
   if (id === undefined) {
     return 'Several project pages are open. Leave only the one you mean open, then run this again.'
   }
+  const was = pages[id]
+  const { [id]: _, ...rest } = pages
+  const isLast = was !== undefined && was !== name && !Object.values(rest).includes(was)
   if (name === 'none') {
-    const { [id]: _, ...rest } = pages
     await $.store.set(PAGES, rest)
+    if (isLast) {
+      await returnColor($, was)
+    }
     return 'The open project page is linked to no project now, so its pane is neutral.'
   }
-  await $.store.set(PAGES, { ...pages, [id]: name })
-  const colors = await colorsOf($)
-  if (!colors[name]) {
-    const color = colorFor(colors, name)
-    await saveColors($, { ...colors, [name]: color })
-    return `The open project page is ${name} now, a new project here: ${swatch(color)}. For a project you have, use its folder's name.`
+  await $.store.set(PAGES, { ...rest, [id]: name })
+  if (isLast) {
+    await returnColor($, was)
+  }
+  const lent = await lendColor($, name)
+  if (lent !== undefined) {
+    return `The open project page is ${name} now, a new project here: ${swatch(lent)}. For a project you have, use its folder's name.`
   }
   return `The open project page is ${name} now, and its pane takes that color.`
 }
@@ -382,13 +440,17 @@ async function refresh($: EngineInterface) {
     // The row split, the column widths and the sidebar's width, as the app last saved them.
     let split = 0.5
     let weights: unknown[] = []
-    let store: PaneStore | undefined
     let sidebarCss = SIDEBAR_CSS
     try {
-      store = await paneStore($, dir)
-      if (typeof store?.rowSplit === 'number') split = store.rowSplit
-      const saved = store?.colWeightsByMode?.code
-      if (Array.isArray(saved)) weights = saved
+      lastStore = { dir, store: await paneStore($, dir) }
+    } catch {
+      // The app may be writing it: keep what it held.
+    }
+    const store = lastStore?.dir === dir ? lastStore.store : undefined
+    if (typeof store?.rowSplit === 'number') split = store.rowSplit
+    const saved = store?.colWeightsByMode?.code
+    if (Array.isArray(saved)) weights = saved
+    try {
       const frame = JSON.parse(await $.fs.read(`${dir}\\config.json`))?.bootFrameLayout
       if (typeof frame?.sidebarWidth === 'number') sidebarCss = frame.sidebarWidth
     } catch {
@@ -412,6 +474,7 @@ async function refresh($: EngineInterface) {
     // Each pane's color, two swatch slots a column, top then bottom: slot = 2 x column + row.
     const projectColors = await colorsOf($)
     const pages = await mapOf($, PAGES)
+    const ids = pageIds(store, window.panes)
     const colors: (string | undefined)[] = []
     for (const col of cols) {
       for (let row = 0; row < 2; row++) {
@@ -422,7 +485,7 @@ async function refresh($: EngineInterface) {
         } else if (pane?.kind === 'session' && pane.session_id) {
           project = await projectOfPane($, dir, pane.session_id)
         } else if (pane?.kind === 'project') {
-          project = pages[pageId(store, window.panes.indexOf(pane)) ?? '']
+          project = pages[ids[window.panes.indexOf(pane)] ?? '']
         }
         colors.push(project ? colorFor(projectColors, project) : undefined)
       }

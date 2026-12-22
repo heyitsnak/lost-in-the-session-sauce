@@ -9,6 +9,8 @@ import { distance } from './paint'
 export const GRAY = '#6B7280'
 export const HEX = /^#[0-9a-fA-F]{6}$/
 const COLORS = 'colors'
+/** {project: color} a linked project page took for a project no session has opened yet (panes.tsx). */
+const LENT = 'lentColors'
 
 // Bright enough to read on the band's dark shade (contrast 3.9 and up), far
 // enough apart to tell side by side. Each has its own emoji for a session
@@ -165,10 +167,41 @@ export async function claim($: EngineInterface) {
   if (!project) {
     return
   }
+  await keepColor($, project)
   const colors = await colorsOf($)
   if (colors[project]) {
     return
   }
   await saveColors($, { ...colors, [project]: colorFor(colors, project) })
   $.ui.invalidate('ui.render')
+}
+
+/** Gives a project with no color the next free one, on loan to a project page. Resolves it, or undefined if the project has its own. */
+export async function lendColor($: EngineInterface, project: string) {
+  const colors = await colorsOf($)
+  if (colors[project]) {
+    return undefined
+  }
+  const color = colorFor(colors, project)
+  await $.store.set(LENT, { ...(await mapOf($, LENT)), [project]: color })
+  await saveColors($, { ...colors, [project]: color })
+  return color
+}
+
+/** Ends a loan: the project keeps its color. */
+async function keepColor($: EngineInterface, project: string) {
+  const { [project]: lent, ...rest } = await mapOf($, LENT)
+  if (lent !== undefined) {
+    await $.store.set(LENT, rest)
+  }
+  return lent
+}
+
+/** Frees a color on loan, for a project no page is linked to any more. One that was changed since is the person's choice, and stays. */
+export async function returnColor($: EngineInterface, project: string) {
+  const lent = await keepColor($, project)
+  const { [project]: color, ...rest } = await colorsOf($)
+  if (lent !== undefined && color === lent) {
+    await saveColors($, rest)
+  }
 }

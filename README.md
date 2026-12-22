@@ -91,7 +91,7 @@ They run with no Claude turn, even mid-turn. Their answer is for you alone; Clau
 | `/critter memory` / `forget` | Shows its notebook, or empties it |
 | `/critter list` | Every critter on this machine |
 | `/critter reset` | Puts the egg back. The critter is forgotten, and the next hatch can be a different one |
-| `/panes project <name>` / `none` | Gives the project page open in split view that project's color, or takes it away. Once per page. A new name takes the next free color |
+| `/panes project <name>` / `none` | Gives the project page open in split view that project's color, or takes it away. Once per page. A new name takes the next free color, and `none` frees it again if no session of that project has opened |
 | `/look` / `/look on` / `/look off` | This project's look: message tint, tool cards and its chord |
 | `/panes` / `/panes on` / `/panes off` | Each split pane's own color behind it, for every session (off by default; the desktop app on Windows) |
 | `/next-color` | Moves this project to the next free palette color |
@@ -158,7 +158,7 @@ It needs no other plugin.
 - **No critter in cloud sessions.** A cloud session's page loads no mod's surface modules, so the critter and its bubble can't draw there; the mod leaves the spot empty. The band, the look and the commands still work. Use the desktop app or the terminal for the critter.
 - WSL sessions have their own `~/.claude`, so they need the mod installed inside WSL and keep their own colors and critters.
 - **`/panes`: one backdrop a window.** The app draws the first pane's session's backdrop under every pane, so that session's look must be on (`/look on`). A pop-out window has its own, in its session's color. If a pop-out is larger than the main window, the borders in the main window can be off, since the largest window is the one measured.
-- **A project page (the app's Projects) gets its pane color only.** It has no session on your machine, so the mod does not run in it: no band, look or critter there. A critter lives in the spot beside a session's message box, and the app gives mods no such spot on a project page. The app does not tell a mod the page's name either, so link it once with `/panes project <name>`. A session must be in the main pane, since that session paints: the pane you open from the sidebar, wherever it stands. With a page there instead, no pane has a color.
+- **A project page (the app's Projects) gets its pane color only.** It has no session on your machine, so the mod does not run in it: no band, look or critter there. A critter lives in the spot beside a session's message box, and the app gives mods no such spot on a project page. The app does not tell a mod the page's name either, so link it once with `/panes project <name>`. A page you have just opened may need a moment: until the app has saved it, the command says so and changes nothing. A session must be in the main pane, since that session paints: the pane you open from the sidebar, wherever it stands. With a page there instead, no pane has a color.
 - **`/panes` is for the desktop app on Windows**, up to 4 columns of 2 panes. It assumes the app's own title bar (45 px at 100%) and reads the sidebar's width as the app last saved it, so a sidebar dragged wider shows after the app saves it. A pane outside a project, or a session in a folder that is not under `GitHub`, `dev` or a worktree, stays neutral.
 
 ## For developers
