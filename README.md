@@ -91,6 +91,7 @@ They run with no Claude turn, even mid-turn. Their answer is for you alone; Clau
 | `/critter memory` / `forget` | Shows its notebook, or empties it |
 | `/critter list` | Every critter on this machine |
 | `/critter reset` | Puts the egg back. The critter is forgotten, and the next hatch can be a different one |
+| `/panes project <name>` / `none` | Gives the project page open in split view that project's color, or takes it away. Once per page. A new name takes the next free color, and `none` frees it again if no session of that project has opened |
 | `/look` / `/look on` / `/look off` | This project's look: message tint, tool cards and its chord |
 | `/panes` / `/panes on` / `/panes off` | Each split pane's own color behind it, for every session (off by default; the desktop app on Windows) |
 | `/next-color` | Moves this project to the next free palette color |
@@ -109,7 +110,7 @@ lost-in-the-session-sauce is a mod: TypeScript that Claude Code loads and runs i
 **With `/panes on`.** The desktop app draws one backdrop for the whole window, from the session in the first pane. So that session paints every pane, and every 1.5 s, while it is the first pane, it:
 
 - calls the desktop app's own window tool, `get_window_layout`, for the panes, the session in each, and whether the sidebar is collapsed;
-- reads the app's saved pane layout (`claude_desktop_config.json`: the row split and column widths) and its saved sidebar width (`config.json`), under `%LOCALAPPDATA%\Claude-Data` or `%APPDATA%\Claude`;
+- reads the app's saved pane layout (`claude_desktop_config.json`: the row split, column widths and the ids of open project pages) and its saved sidebar width (`config.json`), under `%LOCALAPPDATA%\Claude-Data` or `%APPDATA%\Claude`;
 - reads each pane's session record there for its folder, and the last 64 KB of that session's transcript under `~/.claude/projects` for the folder it is in now, which it reads only for the `cwd` field;
 - runs a short PowerShell command that finds the Claude window among the running processes (their ids, parents and names) and reads its size and DPI from Windows, only when the window, the sidebar or the panes change, and at most every 30 s otherwise.
 
@@ -117,7 +118,7 @@ The other sessions only check where they show, and set their own project's color
 
 **What it reads:** the session's folder and git repository (to name the project), how full the context is (for the band's meter), Claude Code's version (to know whether the critter can be drawn), the prompts you submit (see the notebook above), its own `.claude-plugin/plugin.json` (so `/refresh-color` can say which version is on disk), and two environment variables: `CLAUDE_CODE_PLUGIN_DIR_WATCH`, only so `/refresh-color` can say whether a saved edit reloads it, and `CLAUDE_CODE_REMOTE`, only to tell a cloud session. For `/panes` it also reads `LOCALAPPDATA`, `APPDATA` and `USERPROFILE`, only to find the folders above. It reads no keys, tokens or other settings.
 
-**What it writes:** its own storage on your machine (project colors, critters, the notebook, your `/look`, `/critter haiku` and `/critter narrow` choices) and the session's theme.
+**What it writes:** its own storage on your machine (project colors, critters, the notebook, which project a project page is, your `/look`, `/critter haiku` and `/critter narrow` choices) and the session's theme.
 
 **What it sends, and where:** nothing, unless you run `/critter haiku on`. Then each laugh or quote is one call to Claude Haiku through Claude Code, on your account. That call holds:
 
@@ -157,6 +158,7 @@ It needs no other plugin.
 - **No critter in cloud sessions.** A cloud session's page loads no mod's surface modules, so the critter and its bubble can't draw there; the mod leaves the spot empty. The band, the look and the commands still work. Use the desktop app or the terminal for the critter.
 - WSL sessions have their own `~/.claude`, so they need the mod installed inside WSL and keep their own colors and critters.
 - **`/panes`: one backdrop a window.** The app draws the first pane's session's backdrop under every pane, so that session's look must be on (`/look on`). A pop-out window has its own, in its session's color. If a pop-out is larger than the main window, the borders in the main window can be off, since the largest window is the one measured.
+- **A project page (the app's Projects) gets its pane color only.** It has no session on your machine, so the mod does not run in it: no band, look or critter there. A critter lives in the spot beside a session's message box, and the app gives mods no such spot on a project page. The app does not tell a mod the page's name either, so link it once with `/panes project <name>`. A page you have just opened may need a moment: until the app has saved it, the command says so and changes nothing. A session must be in the main pane, since that session paints: the pane you open from the sidebar, wherever it stands. With a page there instead, no pane has a color.
 - **`/panes` is for the desktop app on Windows**, up to 4 columns of 2 panes. It assumes the app's own title bar (45 px at 100%) and reads the sidebar's width as the app last saved it, so a sidebar dragged wider shows after the app saves it. A pane outside a project, or a session in a folder that is not under `GitHub`, `dev` or a worktree, stays neutral.
 
 ## For developers
