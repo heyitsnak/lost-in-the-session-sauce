@@ -1,13 +1,14 @@
 import type { CommandSpec, EngineInterface, On } from 'claude-code'
 
 import { forgetShown, lookIsOn, setLook, showLook } from './look'
+import { chatNameOf, chatProblem, giveProject } from './chat'
 import { haikuIsOn, narrowOf, setHaiku, setNarrow } from './beside'
 import { appDirs, linkPage, panesAreOn, panesCanRun, setPanes, startPanes } from './panes'
 import { forget, memoryOf } from './pet/memory'
 import { hatch, petOf, registryOf, setHat, STRAY, unhatch } from './pet/seed'
 import { HAT_IDS } from './pet/species'
 import type { HatId, Pet } from './pet/species'
-import { colorFor, colorNamed, colorsOf, emojiOf, GRAY, nextColor, PALETTE, projectNow, saveColors, swatch } from './project'
+import { claim, colorFor, colorNamed, colorsOf, emojiOf, GRAY, isCloud, nextColor, PALETTE, projectNow, saveColors, swatch } from './project'
 
 // Slash commands that change the look without a Claude turn. Each answers in
 // the transcript for the person alone (the model never reads it), and runs at
@@ -17,7 +18,7 @@ import { colorFor, colorNamed, colorsOf, emojiOf, GRAY, nextColor, PALETTE, proj
 //   /panes [on|off|project <name>]             each split pane's color behind it (panes.tsx)
 //   /next-color                                this project's next color in line
 //   /project-color [name|#RRGGBB|none]         the palette, or set a color
-//   /sauce                                     what this session shows
+//   /sauce [project <name>]                    what this session shows, or names its project (chat.ts)
 //   /refresh-color                             set the look again; say which code runs
 //   /critter [hatch|hat <name>|list|reset]     this project's critter (pet/)
 
@@ -47,7 +48,8 @@ const SPECS: readonly CommandSpec[] = [
   },
   {
     name: 'sauce',
-    description: 'Show what this session draws: project, color, look, and these commands.',
+    description: 'Show what this session draws: project, color, look, and these commands. Or name the project of a chat that is in no project folder.',
+    argumentHint: '[project <name>|project none]',
     immediate: true,
   },
   {
@@ -175,16 +177,34 @@ async function projectColorCommand($: EngineInterface, args: string) {
   return said(`${project}: ${swatch(was)} → ${swatch(now)}.${shared} New sessions of it title with ${emojiOf(now)}.`)
 }
 
+async function sauceCommand($: EngineInterface, args: string) {
+  const word = args.trim()
+  if (!/^project(\s|$)/i.test(word)) {
+    return statusCommand($)
+  }
+  const name = chatNameOf(word.slice(7))
+  if (name === '') {
+    return said("/sauce project <name> gives this chat a project, by name; /sauce project none takes it away.")
+  }
+  await giveProject($, name === 'none' ? undefined : name)
+  await claim($)
+  await showLook($)
+  $.ui.invalidate('ui.render')
+  return statusCommand($)
+}
+
 async function statusCommand($: EngineInterface) {
   const project = await projectNow($)
+  const isNameless = project === undefined && (await isCloud($))
+  const why = isNameless ? ` (${chatProblem()}; /sauce project <name> names it)` : ''
   const color = project === undefined ? GRAY : colorFor(await colorsOf($), project)
   return said(
-    `Project: ${project ?? 'none'}\n` +
+    `Project: ${project ?? 'none'}${why}\n` +
       `Color:   ${swatch(color)}\n` +
       `Look:    ${(await lookIsOn($, project)) ? 'on' : 'off'}\n` +
       `Panes:   ${(await panesAreOn($)) ? 'on' : 'off'}\n` +
       `Critter: ${await critterLine($, project)}\n` +
-      'Commands: /look [on|off] · /panes [on|off|project <name>] · /next-color · /project-color [name|#RRGGBB|none] · /sauce · /refresh-color · /critter\n' +
+      'Commands: /look [on|off] · /panes [on|off|project <name>] · /next-color · /project-color [name|#RRGGBB|none] · /sauce [project <name>] · /refresh-color · /critter\n' +
       'Or ask Claude: "make this project teal".',
   )
 }
@@ -370,7 +390,7 @@ export function commands(on: On) {
   )
   on('command.run', { command: 'look' }, ($, e) => lookCommand($, e.args)).catch(() => failed('look'))
   on('command.run', { command: 'panes' }, ($, e) => panesCommand($, e.args)).catch(() => failed('panes'))
-  on('command.run', { command: 'sauce' }, $ => statusCommand($)).catch(() => failed('sauce'))
+  on('command.run', { command: 'sauce' }, ($, e) => sauceCommand($, e.args)).catch(() => failed('sauce'))
   on('command.run', { command: 'refresh-color' }, $ => refreshCommand($)).catch(() => failed('refresh-color'))
   on('command.run', { command: 'critter' }, ($, e) => critterCommand($, e.args)).catch(() => failed('critter'))
 }

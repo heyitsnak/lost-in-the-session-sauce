@@ -1,11 +1,12 @@
-import type { Register } from 'claude-code'
+import type { EngineInterface, Register } from 'claude-code'
 
 import { band } from './band'
 import { beside, checkSupport, heardPrompt } from './beside'
+import { findProject } from './chat'
 import { commands, commandsLeft, noteLoad, offerCommands } from './commands'
 import { showLook } from './look'
 import { panes, startPanes } from './panes'
-import { claim } from './project'
+import { claim, isCloud, projectNow } from './project'
 import { rail } from './rail'
 import { offerTool, tool } from './tool'
 
@@ -13,6 +14,7 @@ import { offerTool, tool } from './tool'
 // file; this one only wires them together.
 //
 //   project.ts     which project a session is in, its color, the palette
+//   chat.ts        the project of a cloud chat in no project folder (a project page's)
 //   paint.ts       color math the band and the look share
 //   band.tsx       the band above the prompt, with the context meter
 //   rail.tsx       the rail down Claude's replies and tool rows
@@ -20,6 +22,15 @@ import { offerTool, tool } from './tool'
 //   panes.tsx      /panes: each split pane's own color behind it (panes-shader.ts draws it)
 //   commands.ts    /look, /next-color, /project-color, /sauce, /refresh-color
 //   tool.ts        set_project_color, how Claude changes a project's color
+
+/** In a cloud chat in no project folder, finds the project it belongs to and draws in its color. Never awaited: nothing waits for it. */
+async function nameChat($: EngineInterface) {
+  if ((await isCloud($)) && (await projectNow($)) === undefined && (await findProject($))) {
+    await claim($)
+    await showLook($)
+    $.ui.invalidate('ui.render')
+  }
+}
 
 export const register: Register = on => {
   let hasTool = false
@@ -35,6 +46,7 @@ export const register: Register = on => {
     await offerCommands($, false).catch(() => undefined)
     // Last: on desktop the register can fail at start; prompt.submit retries.
     hasTool = await offerTool($)
+    void nameChat($).catch(() => undefined)
     return next(e)
   })
 
@@ -52,6 +64,7 @@ export const register: Register = on => {
     await claim($).catch(() => undefined)
     await showLook($).catch(() => undefined)
     await startPanes($).catch(() => undefined)
+    void nameChat($).catch(() => undefined)
     await heardPrompt($, e.text).catch(() => undefined)
     if (commandsLeft()) {
       await offerCommands($, true).catch(() => undefined)
