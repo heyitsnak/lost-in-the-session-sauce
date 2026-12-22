@@ -1,6 +1,6 @@
 import type { EngineInterface, On, Timer } from 'claude-code'
 
-import { colorFor, colorsOf, projectNow, projectOf } from './project'
+import { colorFor, colorsOf, mapOf, projectNow, projectOf, saveColors, swatch } from './project'
 
 // /panes: each split pane's own project color, behind it, in the desktop app.
 //
@@ -13,6 +13,8 @@ import { colorFor, colorsOf, projectNow, projectOf } from './project'
 //   the sidebar's width         the app's saved frame (config.json)
 //   each pane's project         its session record's folder, and the last cwd in its transcript
 //                               (a session can move folders), by this mod's own project rule
+//   a project page's project    the one /panes project <name> linked it to: the page has no session and
+//                               no folder, and the app gives its id (in the pane store) but not its name
 //   the window's size           from Windows (a short PowerShell call), only when something changed
 //
 // and sends the layout to panes-shader.ts as fractions of the window, with each
@@ -21,6 +23,8 @@ import { colorFor, colorsOf, projectNow, projectOf } from './project'
 
 const KEY = 'panes'
 const SCENE = 'panes'
+/** {project page id: project}, as /panes project <name> linked them. */
+const PAGES = 'projectPages'
 
 /** Pane slots: 4 columns of up to 2 rows. */
 const MAX_COLS = 4
@@ -233,6 +237,59 @@ async function projectOfPane($: EngineInterface, dir: string, id: string) {
 type Pane = { col?: number; row?: number; kind?: string; session_id?: string; is_this_session?: boolean }
 type Layout = { main_window?: { sidebar_collapsed?: boolean; panes?: Pane[] }; this_session?: { shown_in?: string } }
 
+type PaneStore = {
+  rowSplit?: number
+  colWeightsByMode?: { code?: unknown[] }
+  extraPanesByMode?: { code?: { ref?: { kind?: string; id?: string } }[] }
+}
+
+/** The app's saved split view: the row split, the column widths, and what every pane after the first holds. */
+async function paneStore($: EngineInterface, dir: string): Promise<PaneStore | undefined> {
+  const config = JSON.parse(await $.fs.read(`${dir}\\claude_desktop_config.json`))
+  return config?.preferences?.epitaxyPrefs?.['desktop-frame.paneStore.v1']?.state
+}
+
+/** The id of the project page in the window's pane `index`: the store lists the panes after the first, in order. */
+function pageId(store: PaneStore | undefined, index: number) {
+  const ref = store?.extraPanesByMode?.code?.[index - 1]?.ref
+  return ref?.kind === 'epitaxy-project' ? ref.id : undefined
+}
+
+/**
+ * Links the project page open in split view to a project, so its pane takes that
+ * project's color ("none" unlinks it). With several open it takes the one not
+ * linked yet. A name no project here has is a new project: it takes the next
+ * free color. Answers with what it did.
+ */
+export async function linkPage($: EngineInterface, name: string) {
+  const panes = (await liveLayout($))?.main_window?.panes ?? []
+  const dir = await appDir($, panes.flatMap(p => (p.session_id ? [p.session_id] : [])))
+  const store = dir ? await paneStore($, dir) : undefined
+  const open = panes.flatMap((p, i) => (p.kind === 'project' ? [pageId(store, i)] : [])).filter(id => id !== undefined)
+  if (open.length === 0) {
+    return 'No project page is open beside a session. Open one in split view beside a session, then run this again.'
+  }
+  const pages = await mapOf($, PAGES)
+  const fresh = open.filter(id => !pages[id])
+  const id = open.length === 1 ? open[0]! : fresh.length === 1 && name !== 'none' ? fresh[0]! : undefined
+  if (id === undefined) {
+    return 'Several project pages are open. Leave only the one you mean open, then run this again.'
+  }
+  if (name === 'none') {
+    const { [id]: _, ...rest } = pages
+    await $.store.set(PAGES, rest)
+    return 'The open project page is linked to no project now, so its pane is neutral.'
+  }
+  await $.store.set(PAGES, { ...pages, [id]: name })
+  const colors = await colorsOf($)
+  if (!colors[name]) {
+    const color = colorFor(colors, name)
+    await saveColors($, { ...colors, [name]: color })
+    return `The open project page is ${name} now, a new project here: ${swatch(color)}. For a project you have, use its folder's name.`
+  }
+  return `The open project page is ${name} now, and its pane takes that color.`
+}
+
 /** The window's panes and sidebar, and where this session shows, live from the app. */
 async function liveLayout($: EngineInterface): Promise<Layout | undefined> {
   const answer = await $.mcp.call('ccd_window', 'get_window_layout', {})
@@ -325,12 +382,13 @@ async function refresh($: EngineInterface) {
     // The row split, the column widths and the sidebar's width, as the app last saved them.
     let split = 0.5
     let weights: unknown[] = []
+    let store: PaneStore | undefined
     let sidebarCss = SIDEBAR_CSS
     try {
-      const config = JSON.parse(await $.fs.read(`${dir}\\claude_desktop_config.json`))
-      const store = config?.preferences?.epitaxyPrefs?.['desktop-frame.paneStore.v1']?.state
+      store = await paneStore($, dir)
       if (typeof store?.rowSplit === 'number') split = store.rowSplit
-      if (Array.isArray(store?.colWeightsByMode?.code)) weights = store.colWeightsByMode.code
+      const saved = store?.colWeightsByMode?.code
+      if (Array.isArray(saved)) weights = saved
       const frame = JSON.parse(await $.fs.read(`${dir}\\config.json`))?.bootFrameLayout
       if (typeof frame?.sidebarWidth === 'number') sidebarCss = frame.sidebarWidth
     } catch {
@@ -353,6 +411,7 @@ async function refresh($: EngineInterface) {
 
     // Each pane's color, two swatch slots a column, top then bottom: slot = 2 x column + row.
     const projectColors = await colorsOf($)
+    const pages = await mapOf($, PAGES)
     const colors: (string | undefined)[] = []
     for (const col of cols) {
       for (let row = 0; row < 2; row++) {
@@ -362,6 +421,8 @@ async function refresh($: EngineInterface) {
           project = await projectNow($)
         } else if (pane?.kind === 'session' && pane.session_id) {
           project = await projectOfPane($, dir, pane.session_id)
+        } else if (pane?.kind === 'project') {
+          project = pages[pageId(store, window.panes.indexOf(pane)) ?? '']
         }
         colors.push(project ? colorFor(projectColors, project) : undefined)
       }

@@ -467,6 +467,59 @@ test('a session in a pop-out window paints it whole in its own color', async ($,
   expect(values).toMatchObject({ s: 0, t: 0, rows: 0, c1: 2 })
 })
 
+// A project page (it has no session) beside harbor, as the app's layout and its saved panes show it.
+function openPages(world: { layout: unknown; files: Record<string, string> }, ids: string[]) {
+  const pages = ids.map((_, i) => ({ col: i + 1, row: 0, kind: 'project' }))
+  world.layout = { ...SPLIT, main_window: { panes: [SPLIT.main_window.panes[0], ...pages] } }
+  const extra = ids.map((id, i) => ({ ref: { kind: 'epitaxy-project', id }, pos: { col: i + 1, row: 0 } }))
+  const state = { extraPanesByMode: { code: extra } }
+  world.files[`${APP}\\claude_desktop_config.json`] = JSON.stringify({ preferences: { epitaxyPrefs: { 'desktop-frame.paneStore.v1': { state } } } })
+}
+
+test('a project page takes the color of the project it is linked to, and loses it with none', async ($, on) => {
+  const { world, tick } = desktopApp(on)
+  openPages(world, ['chan_1'])
+  await $.session.start(START)
+  expect(await run($, 'panes', 'project nimbus')).toContain('Panes are off')
+  await run($, 'panes', 'on')
+  await tick()
+  expect((await backdrop($)).colors[2]).toBe('#000000')
+
+  expect(await run($, 'panes', 'project Nimbus')).toContain('is nimbus now')
+  await tick()
+  expect((await backdrop($)).colors.slice(0, 4)).toEqual([GREEN, '#000000', ORANGE, '#000000'])
+
+  await run($, 'panes', 'project none')
+  await tick()
+  expect((await backdrop($)).colors[2]).toBe('#000000')
+})
+
+test('a project page can be a project of its own: it takes a free color', async ($, on) => {
+  const { world, tick } = desktopApp(on)
+  openPages(world, ['chan_1'])
+  await $.session.start(START)
+  await run($, 'panes', 'on')
+  expect(await run($, 'panes', 'project Shop Floor')).toContain('shop floor now, a new project here')
+  await tick()
+  expect((await backdrop($)).colors[2]).toBe('#55ACEE') // green and orange are taken
+})
+
+test('with several project pages open, a link goes to the one not linked yet', async ($, on) => {
+  const { world, tick } = desktopApp(on)
+  await $.session.start(START)
+  await run($, 'panes', 'on')
+  expect(await run($, 'panes', 'project nimbus')).toContain('No project page is open')
+  openPages(world, ['chan_1', 'chan_2'])
+  expect(await run($, 'panes', 'project nimbus')).toContain('Several project pages')
+  openPages(world, ['chan_1'])
+  await run($, 'panes', 'project nimbus')
+  openPages(world, ['chan_2', 'chan_1'])
+  expect(await run($, 'panes', 'project harbor')).toContain('is harbor now')
+  await tick()
+  const { colors } = await backdrop($)
+  expect([colors[2], colors[4]]).toEqual([GREEN, ORANGE])
+})
+
 test('/panes starts when the desktop app joins after the session has started', async ($, on) => {
   const { world, themes, tick } = desktopApp(on)
   await $.session.start(START)

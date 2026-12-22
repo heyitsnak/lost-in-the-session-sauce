@@ -2,7 +2,7 @@ import type { CommandSpec, EngineInterface, On } from 'claude-code'
 
 import { forgetShown, lookIsOn, setLook, showLook } from './look'
 import { haikuIsOn, narrowOf, setHaiku, setNarrow } from './beside'
-import { appDirs, panesAreOn, panesCanRun, setPanes, startPanes } from './panes'
+import { appDirs, linkPage, panesAreOn, panesCanRun, setPanes, startPanes } from './panes'
 import { forget, memoryOf } from './pet/memory'
 import { hatch, petOf, registryOf, setHat, STRAY, unhatch } from './pet/seed'
 import { HAT_IDS } from './pet/species'
@@ -14,7 +14,7 @@ import { colorFor, colorNamed, colorsOf, emojiOf, GRAY, nextColor, PALETTE, proj
 // once, even mid-turn.
 //
 //   /look [on|off]                             this project's look (look.ts)
-//   /panes [on|off]                            each split pane's color behind it (panes.tsx)
+//   /panes [on|off|project <name>]             each split pane's color behind it (panes.tsx)
 //   /next-color                                this project's next color in line
 //   /project-color [name|#RRGGBB|none]         the palette, or set a color
 //   /sauce                                     what this session shows
@@ -41,8 +41,8 @@ const SPECS: readonly CommandSpec[] = [
   },
   {
     name: 'panes',
-    description: "Turn each split pane's own color behind it on or off (the desktop app on Windows).",
-    argumentHint: '[on|off]',
+    description: "Turn each split pane's own color behind it on or off, or say which project an open project page is (the desktop app on Windows).",
+    argumentHint: '[on|off|project <name>|project none]',
     immediate: true,
   },
   {
@@ -184,7 +184,7 @@ async function statusCommand($: EngineInterface) {
       `Look:    ${(await lookIsOn($, project)) ? 'on' : 'off'}\n` +
       `Panes:   ${(await panesAreOn($)) ? 'on' : 'off'}\n` +
       `Critter: ${await critterLine($, project)}\n` +
-      'Commands: /look [on|off] · /panes [on|off] · /next-color · /project-color [name|#RRGGBB|none] · /sauce · /refresh-color · /critter\n' +
+      'Commands: /look [on|off] · /panes [on|off|project <name>] · /next-color · /project-color [name|#RRGGBB|none] · /sauce · /refresh-color · /critter\n' +
       'Or ask Claude: "make this project teal".',
   )
 }
@@ -219,12 +219,22 @@ async function panesCommand($: EngineInterface, args: string) {
   if (word === 'on' && !(await panesCanRun($))) {
     return said(`/panes works in the desktop app on Windows only, for now.\n${PANES_ABOUT}`)
   }
+  if (word === 'project' || word.startsWith('project ')) {
+    const name = word.slice(8).trim()
+    if (name === '') {
+      return said("/panes project <name> gives the open project page that project's color; /panes project none takes it away.")
+    }
+    if (!(await panesAreOn($)) || !(await panesCanRun($))) {
+      return said('Panes are off here. Run /panes on first, in the desktop app on Windows.')
+    }
+    return said(await linkPage($, name))
+  }
   if (word === 'on' || word === 'off') {
     await setPanes($, word === 'on')
     await showLook($)
     await startPanes($)
   } else if (word !== '') {
-    return said(`/panes on or /panes off.\n${PANES_ABOUT}`)
+    return said(`/panes on, /panes off or /panes project <name>.\n${PANES_ABOUT}`)
   }
   const others = word === '' ? '' : ' Other open sessions follow at their next message.'
   const missing = word === 'on' && (await appDirs($)).length === 0
