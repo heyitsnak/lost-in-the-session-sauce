@@ -1,6 +1,7 @@
 import type { EngineInterface, On, Timer } from 'claude-code'
 
 import { colorFor, colorsOf, lendColor, mapOf, projectNow, projectOf, returnColor, swatch } from './project'
+import { KINDS, type Sky, skyNow } from './weather'
 
 // /panes: each split pane's own project color, behind it, in the desktop app.
 //
@@ -18,7 +19,8 @@ import { colorFor, colorsOf, lendColor, mapOf, projectNow, projectOf, returnColo
 //   the window's size           from Windows (a short PowerShell call), only when something changed
 //
 // and sends the layout to panes-shader.ts as fractions of the window, with each
-// pane's color as a swatch in the still Svg (see there). Windows only: the app's
+// pane's color as a swatch in the still Svg (see there), and the weather over them all
+// as one more (weather.ts). Windows only: the app's
 // files and the window size are read the Windows way. Off until /panes on.
 
 const KEY = 'panes'
@@ -39,7 +41,7 @@ const SIDEBAR_CSS = 232
 type Vals = { s: number; t: number; rows: number; split: number; c1: number; c2: number; c3: number }
 
 let vals: Vals = { s: 0.07, t: 0.03, rows: 0, split: 0.5, c1: ABSENT, c2: ABSENT, c3: ABSENT }
-let still = stillOf([])
+let still = stillOf([], { kind: 'none', amount: 0, wind: 0 })
 let shown = ''
 let busy = false
 let timer: Timer | undefined
@@ -100,17 +102,21 @@ export async function startPanes($: EngineInterface) {
 /**
  * The still ground, neutral in both modes, and along the top 2% (under the
  * title bar) one swatch a pane slot in that pane's exact project color, black
- * for none. The shader reads the swatches; with no shader the strip stays hidden.
+ * for none. One more swatch after them is the weather: its kind, amount and wind as
+ * red, green and blue. The shader reads the swatches; with no shader the strip stays hidden.
  */
-function stillOf(colors: (string | undefined)[]) {
+function stillOf(colors: (string | undefined)[], sky: Sky) {
+  const byte = (part: number) => Math.round(part * 255).toString(16).padStart(2, '0')
+  const weather = `#${byte(KINDS.indexOf(sky.kind) / (KINDS.length - 1))}${byte(sky.amount)}${byte((sky.wind + 1) / 2)}`
+  const wide = (SLOTS + 1) * 100
   const swatches = Array.from({ length: SLOTS }, (_, i) => {
     const c = colors[i] && /^#[0-9a-f]{6}$/i.test(colors[i]!) ? colors[i]! : NO_COLOR
     return `<rect class="s" x="${i * 100}" y="0" width="100" height="2" fill="${c}"/>`
   }).join('')
   return (
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${SLOTS * 100} 100" preserveAspectRatio="none">` +
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${wide} 100" preserveAspectRatio="none">` +
     '<style>.g{fill:#121212}@media (prefers-color-scheme: light){.g{fill:#f5f5f5}}</style>' +
-    `<rect class="g" x="0" y="0" width="${SLOTS * 100}" height="100"/>${swatches}</svg>`
+    `<rect class="g" x="0" y="0" width="${wide}" height="100"/>${swatches}<rect class="w" x="${SLOTS * 100}" y="0" width="100" height="2" fill="${weather}"/></svg>`
   )
 }
 
@@ -396,13 +402,13 @@ async function readWindowSize($: EngineInterface) {
   }
 }
 
-/** Draws the backdrop again when its layout or a color has changed. */
-function paint($: EngineInterface, next: Vals, colors: (string | undefined)[]) {
-  const key = JSON.stringify({ next, colors })
+/** Draws the backdrop again when its layout, a color or the weather has changed. */
+function paint($: EngineInterface, next: Vals, colors: (string | undefined)[], sky: Sky) {
+  const key = JSON.stringify({ next, colors, sky })
   if (key !== shown) {
     shown = key
     vals = next
-    still = stillOf(colors)
+    still = stillOf(colors, sky)
     $.ui.invalidate('ui.render')
   }
 }
@@ -421,7 +427,7 @@ async function refresh($: EngineInterface) {
       // In a split pane it doesn't show, and the primary session paints this pane.
       const project = await projectNow($)
       const color = project ? colorFor(await colorsOf($), project) : undefined
-      paint($, { s: 0, t: 0, rows: 0, split: 0.5, c1: ABSENT, c2: ABSENT, c3: ABSENT }, [color])
+      paint($, { s: 0, t: 0, rows: 0, split: 0.5, c1: ABSENT, c2: ABSENT, c3: ABSENT }, [color], await skyNow($))
       return
     }
     if (!window?.panes?.length) return
@@ -500,7 +506,7 @@ async function refresh($: EngineInterface) {
       c2: edge(2),
       c3: edge(3),
     }
-    paint($, next, colors)
+    paint($, next, colors, await skyNow($))
   } catch (error) {
     // To the debug log alone: with no option the line lands in the transcript.
     await $.ui.log(`panes: ${String(error)}`, { to: 'debug' })

@@ -421,7 +421,7 @@ async function backdrop($: any) {
   const svg = await ui.find({ type: 'Svg' })
   await ui.unmount()
   const colors = [...String(svg?.props.source).matchAll(/class="s"[^>]*fill="(#\w+)"/g)].map(m => m[1]!.toUpperCase())
-  return { values: shader?.props.values, colors }
+  return { values: shader?.props.values, colors, source: String(svg?.props.source) }
 }
 
 test('/panes on adds the backdrop to the look and asks the app for its layout; /panes off takes it away', async ($, on) => {
@@ -476,6 +476,22 @@ test('the first pane\'s session paints every pane in its own project color', asy
   const { values, colors } = await backdrop($)
   expect(colors.slice(0, 4)).toEqual([GREEN, '#000000', ORANGE, '#000000'])
   expect(values).toMatchObject({ s: 232 / 1920, t: 45 / 1080, rows: 0, c1: 0.5, c2: 2, c3: 2 })
+})
+
+test('the weather rides in a swatch of its own, over whatever the panes hold', async ($, on) => {
+  const { tick } = desktopApp(on)
+  await $.session.start(START)
+  await run($, 'panes', 'on')
+  await tick()
+  const swatch = async () => /class="w"[^>]*fill="(#\w+)"/.exec((await backdrop($)).source)?.[1]
+  expect((await swatch())?.slice(0, 3)).toBe('#99') // November: leaves, the third kind of five
+  expect(await run($, 'weather', 'show snow')).toContain('Weather: snow, always.\n')
+  await tick()
+  expect(await swatch()).toBe('#33b3a6')
+  expect((await backdrop($)).colors).toHaveLength(8)
+  await run($, 'weather', 'off')
+  await tick()
+  expect((await swatch())?.slice(0, 5)).toBe('#0000')
 })
 
 test('a pane whose session moved outside any project turns neutral', async ($, on) => {
