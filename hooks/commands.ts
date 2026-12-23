@@ -9,6 +9,7 @@ import { hatch, petOf, registryOf, setHat, STRAY, unhatch } from './pet/seed'
 import { HAT_IDS } from './pet/species'
 import type { HatId, Pet } from './pet/species'
 import { claim, colorFor, colorNamed, colorsOf, emojiOf, GRAY, isCloud, nextColor, PALETTE, projectNow, saveColors, swatch } from './project'
+import { cityOf, KINDS, readWeather, setWeather, weatherLine, zoneNow } from './weather'
 
 // Slash commands that change the look without a Claude turn. Each answers in
 // the transcript for the person alone (the model never reads it), and runs at
@@ -16,6 +17,7 @@ import { claim, colorFor, colorNamed, colorsOf, emojiOf, GRAY, isCloud, nextColo
 //
 //   /look [on|off]                             this project's look (look.ts)
 //   /panes [on|off|project <name>]             each split pane's color behind it (panes.tsx)
+//   /weather [on|<place>|season|show|off]      what falls over that backdrop (weather.ts)
 //   /next-color                                this project's next color in line
 //   /project-color [name|#RRGGBB|none]         the palette, or set a color
 //   /sauce [project <name>]                    what this session shows, or names its project (chat.ts)
@@ -44,6 +46,12 @@ const SPECS: readonly CommandSpec[] = [
     name: 'panes',
     description: "Turn each split pane's own color behind it on or off, or say which project an open project page is (the desktop app on Windows).",
     argumentHint: '[on|off|project <name>|project none]',
+    immediate: true,
+  },
+  {
+    name: 'weather',
+    description: 'What drifts over the /panes backdrop: by the season (default), live for your area or a place, one kind always, or nothing.',
+    argumentHint: '[on|<place>|season|show <kind>|off]',
     immediate: true,
   },
   {
@@ -203,8 +211,9 @@ async function statusCommand($: EngineInterface) {
       `Color:   ${swatch(color)}\n` +
       `Look:    ${(await lookIsOn($, project)) ? 'on' : 'off'}\n` +
       `Panes:   ${(await panesAreOn($)) ? 'on' : 'off'}\n` +
+      `Weather: ${await weatherLine($)}\n` +
       `Critter: ${await critterLine($, project)}\n` +
-      'Commands: /look [on|off] · /panes [on|off|project <name>] · /next-color · /project-color [name|#RRGGBB|none] · /sauce [project <name>] · /refresh-color · /critter\n' +
+      'Commands: /look [on|off] · /panes [on|off|project <name>] · /weather [on|<place>|season|show <kind>|off] · /next-color · /project-color [name|#RRGGBB|none] · /sauce [project <name>] · /refresh-color · /critter\n' +
       'Or ask Claude: "make this project teal".',
   )
 }
@@ -262,6 +271,41 @@ async function panesCommand($: EngineInterface, args: string) {
   return said(`Panes ${(await panesAreOn($)) ? 'on' : 'off'}, for every session.${others}${problem}\n${PANES_ABOUT}`)
 }
 
+const SHOWN = KINDS.filter(kind => kind !== 'none')
+const WEATHER_ABOUT =
+  '/weather season follows the date and your time zone, and sends nothing. /weather on is live for your time zone\'s city, ' +
+  '/weather <place> for another: each asks Open-Meteo (open-meteo.com) for that place\'s weather, about every half hour. ' +
+  `/weather show <${SHOWN.join('|')}> keeps one; /weather off has none.`
+
+async function weatherCommand($: EngineInterface, args: string) {
+  const text = args.trim()
+  const word = text.toLowerCase()
+  if (word === 'off' || word === 'season') {
+    await setWeather($, { mode: word })
+  } else if (word === 'show' || word.startsWith('show ')) {
+    const kind = SHOWN.find(k => k === word.slice(5).trim())
+    if (kind === undefined) {
+      return said(`/weather show <${SHOWN.join('|')}>.`)
+    }
+    await setWeather($, { mode: 'show', kind })
+  } else if (text !== '') {
+    const place = word === 'on' ? undefined : text
+    const asked = place ?? cityOf(zoneNow())
+    if (asked === undefined) {
+      return said(`Your time zone (${zoneNow()}) names no city, so nothing changed. Name a place: /weather <place>.`)
+    }
+    try {
+      await readWeather($, asked)
+    } catch (error) {
+      return said(`The weather for ${asked} can't be read, so nothing changed: ${error instanceof Error ? error.message : String(error)}.`)
+    }
+    await setWeather($, place === undefined ? { mode: 'live' } : { mode: 'live', place })
+  }
+  const isDrawn = (await panesAreOn($)) && (await panesCanRun($))
+  const problem = isDrawn ? '' : '\nIt draws on the /panes backdrop, which is off here: /panes on, in the desktop app on Windows.'
+  return said(`Weather: ${await weatherLine($)}.${problem}\n${WEATHER_ABOUT}`)
+}
+
 const about = (pet: Pet) => `${pet.name} the ${pet.species} (${pet.eyes} eyes, ${pet.hat === 'none' ? 'no hat' : pet.hat})`
 
 async function critterLine($: EngineInterface, project: string | undefined) {
@@ -290,7 +334,7 @@ async function critterCommand($: EngineInterface, args: string) {
     $.ui.invalidate('ui.render')
     return said(
       was
-        ? `${whose}: ${was.name} is forgotten and the egg is back. Its next hatch can be a different critter.`
+        ? `${whose}: ${was.name} is forgotten and the egg is back. Its next hatch is a different critter.`
         : `${whose}: still an egg.`,
     )
   }
@@ -390,6 +434,7 @@ export function commands(on: On) {
   )
   on('command.run', { command: 'look' }, ($, e) => lookCommand($, e.args)).catch(() => failed('look'))
   on('command.run', { command: 'panes' }, ($, e) => panesCommand($, e.args)).catch(() => failed('panes'))
+  on('command.run', { command: 'weather' }, ($, e) => weatherCommand($, e.args)).catch(() => failed('weather'))
   on('command.run', { command: 'sauce' }, ($, e) => sauceCommand($, e.args)).catch(() => failed('sauce'))
   on('command.run', { command: 'refresh-color' }, $ => refreshCommand($)).catch(() => failed('refresh-color'))
   on('command.run', { command: 'critter' }, ($, e) => critterCommand($, e.args)).catch(() => failed('critter'))

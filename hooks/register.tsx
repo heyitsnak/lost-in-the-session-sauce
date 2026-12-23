@@ -20,7 +20,8 @@ import { offerTool, tool } from './tool'
 //   rail.tsx       the rail down Claude's replies and tool rows
 //   look.ts        the session's theme: message tint, tool cards, the project's chord
 //   panes.tsx      /panes: each split pane's own color behind it (panes-shader.ts draws it)
-//   commands.ts    /look, /next-color, /project-color, /sauce, /refresh-color
+//   weather.ts     /weather: the snow, rain, leaves or pollen over that backdrop
+//   commands.ts    /look, /weather, /next-color, /project-color, /sauce, /refresh-color
 //   tool.ts        set_project_color, how Claude changes a project's color
 
 /** In a cloud chat in no project folder, finds the project it belongs to and draws in its color. Never awaited: nothing waits for it. */

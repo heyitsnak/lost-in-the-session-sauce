@@ -9,6 +9,8 @@ import type { EyesId, HatId, PersonalityId, Pet, SpeciesId } from './species'
 // - No two alike. A new critter takes a species no project here holds yet.
 //   Once every species is held, one comes back only with eyes, a hat and a
 //   personality that all differ from every critter of that species here.
+// - A reset egg hatches someone new. The critters a project let go count as
+//   ones it still holds, so none of the last PAST comes back to it.
 // - No two machines alike. The first hatch mints a random salt, and the salt
 //   orders the species and the names, so another person's list differs.
 //
@@ -20,7 +22,10 @@ const KEY = 'critters'
 /** The key the sessions outside any project share. No folder can be named it. */
 export const STRAY = '*'
 
-export type Registry = { v: 1; salt: string; pets: Record<string, Pet> }
+/** How many critters a project has let go are kept, newest last: one of each species. */
+const PAST = 12
+
+export type Registry = { v: 1; salt: string; pets: Record<string, Pet>; past: Record<string, Pet[]> }
 
 /** What the store holds, with unreadable critters left out; undefined before the first hatch. */
 export async function registryOf($: EngineInterface): Promise<Registry | undefined> {
@@ -35,7 +40,11 @@ export async function registryOf($: EngineInterface): Promise<Registry | undefin
       pets[project] = pet
     }
   }
-  return { v: 1, salt: stored.salt, pets }
+  const past: Record<string, Pet[]> = {}
+  for (const [project, list] of Object.entries(stored.past ?? {})) {
+    past[project] = Array.isArray(list) ? list.map(asPet).filter(pet => pet !== undefined) : []
+  }
+  return { v: 1, salt: stored.salt, pets, past }
 }
 
 /** The project's critter, or undefined while it is still an egg. */
@@ -53,15 +62,25 @@ function rarest<T>(options: readonly T[], used: readonly T[]): T | undefined {
 type Traits = Pick<Pet, 'species' | 'eyes' | 'hat' | 'personality'>
 
 /**
- * The critter a project hatches next, given the ones already here. Pure: the
- * same salt, critters and project always give the same answer.
+ * The critter a project hatches next, given the ones already here and the ones
+ * it had before. Pure: the same salt, critters and project always give the same
+ * answer.
  */
-export function assign(salt: string, pets: Readonly<Record<string, Pet>>, project: string): Omit<Pet, 'hatchedAt'> {
+export function assign(
+  salt: string,
+  pets: Readonly<Record<string, Pet>>,
+  project: string,
+  past: readonly Pet[] = [],
+): Omit<Pet, 'hatchedAt'> {
   const here = Object.values(pets)
+  const known = [...here, ...past]
   const random = stream(hash(`${salt}|${project}`))
   // The species held least come first, in this machine's own order: all twelve are used before one repeats.
+  // Among equals, one this project has not had goes first.
+  const held = here.map(p => p.species)
+  const had = past.map(p => p.species)
   const species = shuffled(SPECIES_IDS, `${salt}|species`).sort(
-    (a, b) => count(here.map(p => p.species), a) - count(here.map(p => p.species), b),
+    (a, b) => count(held, a) - count(held, b) || count(had, a) - count(had, b),
   )
   const eyesOrder = shuffled(EYES_IDS, `${salt}|eyes`)
   const hatOrder = shuffled(HAT_IDS, `${salt}|hats`)
@@ -71,7 +90,7 @@ export function assign(salt: string, pets: Readonly<Record<string, Pet>>, projec
   let traits: Traits | undefined
   for (const s of species) {
     // Strong variation: each of the three must be new to this species.
-    const kin = here.filter(p => p.species === s)
+    const kin = known.filter(p => p.species === s)
     const eyes = rarest(eyesOrder.filter(e => !kin.some(p => p.eyes === e)), here.map(p => p.eyes))
     const hats = hatOrder.filter(h => !kin.some(p => p.hat === h))
     const hat = isBare && hats.includes('none') ? 'none' : rarest(hats.filter(h => h !== 'none'), here.map(p => p.hat)) ?? hats[0]
@@ -82,11 +101,11 @@ export function assign(salt: string, pets: Readonly<Record<string, Pet>>, projec
     }
   }
   // Past 72 critters no species has a strong variation left: then any look no critter here has, else any at all.
-  traits ??= fallback(species, eyesOrder, hatOrder, personalityOrder, here, random)
+  traits ??= fallback(species, eyesOrder, hatOrder, personalityOrder, known, random)
 
-  const taken = new Set(here.map(p => p.name))
+  const taken = new Set(known.map(p => p.name))
   const names = shuffled(NAMES[traits.species], `${salt}|names|${traits.species}`)
-  const name = names.find(n => !taken.has(n)) ?? `${names[0]!} ${here.filter(p => p.species === traits.species).length + 1}`
+  const name = names.find(n => !taken.has(n)) ?? `${names[0]!} ${known.filter(p => p.species === traits.species).length + 1}`
   return { ...traits, name }
 }
 
@@ -115,12 +134,12 @@ function fallback(
 export async function hatch($: EngineInterface, project: string | undefined): Promise<Pet> {
   const key = project ?? STRAY
   const now = await $.clock.now()
-  const registry = (await registryOf($)) ?? { v: 1 as const, salt: `${crypto.randomUUID()}-${now}`, pets: {} }
+  const registry = (await registryOf($)) ?? { v: 1 as const, salt: `${crypto.randomUUID()}-${now}`, pets: {}, past: {} }
   const held = registry.pets[key]
   if (held) {
     return held
   }
-  const pet: Pet = { ...assign(registry.salt, registry.pets, key), hatchedAt: new Date(now).toISOString() }
+  const pet: Pet = { ...assign(registry.salt, registry.pets, key, registry.past[key]), hatchedAt: new Date(now).toISOString() }
   await $.store.set(KEY, { ...registry, pets: { ...registry.pets, [key]: pet } })
   return pet
 }
@@ -145,7 +164,7 @@ export async function setHat($: EngineInterface, project: string | undefined, ha
   return pet
 }
 
-/** Puts the project's egg back: the critter it had, now forgotten, or undefined if it had none. */
+/** Puts the project's egg back: the critter it had, now let go, or undefined if it had none. */
 export async function unhatch($: EngineInterface, project: string | undefined): Promise<Pet | undefined> {
   const key = project ?? STRAY
   const registry = await registryOf($)
@@ -155,6 +174,7 @@ export async function unhatch($: EngineInterface, project: string | undefined): 
   }
   const pets = { ...registry.pets }
   delete pets[key]
-  await $.store.set(KEY, { ...registry, pets })
+  const past = { ...registry.past, [key]: [...(registry.past[key] ?? []), held].slice(-PAST) }
+  await $.store.set(KEY, { ...registry, pets, past })
   return held
 }

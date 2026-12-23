@@ -252,6 +252,39 @@ test('/critter hatch needs no click, /critter list names it, /critter reset puts
   await egg.unmount()
 })
 
+test('a reset egg hatches a different critter every time, live in the open pane too', async ($, on) => {
+  harbor(on)
+  await start($)
+  const ui = await mount($)
+
+  const had: Pet[] = []
+  for (let i = 0; i < 12; i += 1) {
+    expect(await run($, 'hatch')).toContain('harbor: hatched')
+    had.push(named(await run($)))
+    await run($, 'reset')
+    expect(await shown(ui)).toContain(',--.')
+  }
+  expect(new Set(had.map(p => p.species)).size).toBe(12)
+  // Every species had once: the first comes round again as someone else.
+  await run($, 'hatch')
+  const next = named(await run($))
+  const twin = had.find(p => p.species === next.species)!
+  expect(next.name).not.toBe(twin.name)
+  expect(next.eyes).not.toBe(twin.eyes)
+  await ui.unmount()
+})
+
+test('with every other species taken, a reset still brings someone new', async () => {
+  const pets: Record<string, Pet> = {}
+  hatchMany('salt-a', 12).forEach((pet, i) => (pets[`p${i}`] = pet))
+  const { p11: was, ...others } = pets
+  const next = assign('salt-a', others, 'p11', [was!])
+  expect(next.species).toBe(was!.species) // the only one no project here holds
+  expect(next.name).not.toBe(was!.name)
+  expect(next.eyes).not.toBe(was!.eyes)
+  expect(next.personality).not.toBe(was!.personality)
+})
+
 test('the finder catches real typos and leaves real words, code and names alone', async () => {
   const none = new Set<string>()
   const typo = (text: string) => readProse(text, none).typo
